@@ -35,4 +35,6 @@ Ne joignez jamais un vrai document fiscal.
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md) : usage personnel libre, usage commercial interdit.
 
+Les photos de `src/images` ne sont pas couvertes par cette licence. Ne les réutilisez pas en dehors du site.
+
 Le lecteur de PDF vient de [PDF.js](https://github.com/mozilla/pdf.js), sous licence Apache 2.0.
