@@ -78,8 +78,10 @@ export default function PageDons() {
             <h3 className={SOUS_TITRE}>Rendre à d&apos;autres ce que j&apos;ai reçu</h3>
             <p className="text-[17px] leading-8 text-stone-800">
               En 2010, une aide financière reçue in extremis m&apos;a permis de faire mes études.{" "}
-              <Lien href={A_PROPOS}>Je raconte ce moment ici</Lien>. Avec Jérémy et Maureen, j&apos;ai cofondé l&apos;association <Lien href={PROPULSEO}>Propulseo</Lien>. Elle
-              accompagne des jeunes sans réseau ni grands moyens : chacun rencontre un mentor, qui lui ouvre les portes du
+              <Lien href={A_PROPOS}>J&apos;en parle brièvement ici</Lien>.{" "}
+              {" "}
+              Avec Jérémy et Maureen, nous avons cofondé l&apos;association <Lien href={PROPULSEO}>Propulseo</Lien> en 2021. Nous accompagnons
+              des jeunes talentueux qui ont besoin d&apos;un petit coup de pouce : chacun rencontre un·e mentor, qui lui ouvre les portes du
               monde de l&apos;entreprise.
             </p>
           </div>
