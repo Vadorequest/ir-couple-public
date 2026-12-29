@@ -45,12 +45,12 @@ export default function Accueil() {
       <div className="flex flex-col items-start gap-3">
         <Bouton href={SIMULATEUR}>Calculer la part de chacun</Bouton>
         <p className="text-sm text-stone-600">
-          Entièrement gratuit, et le <Lien href={CODE_PUBLIC}>code source est public</Lien>.
+          Service entièrement gratuit et d&apos;intérêt public, dont le <Lien href={CODE_PUBLIC}>code source est public</Lien>.
         </p>
       </div>
 
       <section className="flex flex-col gap-5 pt-6">
-        <h2 className={INTERTITRE}>Partager en deux vous paraît juste ? Analysons l&apos;écart selon les situations.</h2>
+        <h2 className={INTERTITRE}>Diviser l&apos;impôt du foyer est-il juste ? Analysons l&apos;écart selon les situations.</h2>
         <Onglets
           nom="Cas de figure"
           onglets={[
@@ -67,7 +67,7 @@ export default function Accueil() {
                   }
                   dixAns="Presque une année de son revenu imposable."
                 >
-                  Chaque méthode donne un résultat différent, mais avec les trois, {DIFFERENTS.prenoms[1]} paie moins qu&apos;en
+                  Chaque méthode donne un résultat différent, mais avec n&apos;importe laquelle des trois, {DIFFERENTS.prenoms[1]} paie moins qu&apos;en
                   partageant en deux.
                 </CasDeFigure>
               ),
@@ -100,15 +100,15 @@ export default function Accueil() {
                     <>
                       {VERSEMENT_LIBERATOIRE.prenoms[0]} a {formaterEuros(VERSEMENT_LIBERATOIRE.revenus[0])} de revenu imposable.{" "}
                       {VERSEMENT_LIBERATOIRE.prenoms[1]} a une micro-entreprise, qui compte pour{" "}
-                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} après abattement. Son impôt est déjà payé chaque mois, avec
-                      le versement libératoire.
+                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} après abattement. Son impôt est déjà payé chaque mois, grâce à l&apos;option du
+                      versement libératoire.
                     </>
                   }
                   surcout
                 >
                   Ces {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} ne sont pas imposés une seconde fois, mais ils augmentent
                   le taux du couple. Déclarer ensemble coûte donc {formaterEuros(VERSEMENT_LIBERATOIRE.surcout)} de plus que
-                  séparément. L&apos;outil isole ce surcoût, et vous choisissez qui le prend en charge.
+                  séparément.
                 </CasDeFigure>
               ),
             },
@@ -124,14 +124,14 @@ export default function Accueil() {
                     </>
                   }
                 >
-                  Ici, partager en deux est presque juste. L&apos;outil sert surtout à le vérifier.
+                  Même dans ce cas de figure, simplement diviser en deux n&apos;est pas juste pour {SIMILAIRES.prenoms[0]}, qui paierait plus qu&apos;en déclarant séparément.
                 </CasDeFigure>
               ),
             },
           ]}
         />
         <p className="text-lg leading-8 font-medium text-stone-900">
-          IR Couple vous aide à identifier la méthode de répartition la plus juste pour votre cas de figure.
+          IR Couple vous aide à identifier la méthode de répartition la plus juste, pour votre situation.
         </p>
       </section>
 
@@ -171,7 +171,7 @@ function CasDeFigure({
   const lignes = [
     ...METHODES_COMPAREES.map(({ methode, nom }) => ({ nom, montants: parts[methode] })),
     ...(surcout
-      ? [{ nom: `Prorata de l'impôt individuel, surcoût pris en charge par ${prenoms[1]}`, montants: partsSurcoutAttribue }]
+      ? [{ nom: `Prorata de l'impôt individuel, dont surcoût pris en charge par ${prenoms[1]}`, montants: partsSurcoutAttribue }]
       : []),
   ];
   return (

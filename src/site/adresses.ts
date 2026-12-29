@@ -11,7 +11,7 @@ export const A_PROPOS = "/a-propos";
 export const MENU = [
   { adresse: SIMULATEUR, libelle: "Simulateur" },
   { adresse: ALTERNATIVES, libelle: "Alternatives" },
-  { adresse: DONS, libelle: "Dons" },
+  { adresse: DONS, libelle: "Faire un don" },
   { adresse: A_PROPOS, libelle: "À propos" },
 ] as const;
 

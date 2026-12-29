@@ -6,7 +6,7 @@ import { Bouton, Lien, Page } from "../pages";
 import { Carte, Encadre, Texte, Titre } from "../ui";
 
 export const metadata: Metadata = {
-  title: "Dons",
+  title: "Faire un don",
   description: "L’histoire d’IR Couple, un outil gratuit, et deux façons de le soutenir.",
 };
 
