@@ -45,6 +45,7 @@ export default function Application() {
   /** Simulations dont le navigateur a refusé la création, ou la dernière écriture : la page est seule à les connaître. */
   const nonGardees = useRef(new Map<string, "creation" | "ecriture">());
   const affichee = useRef(vue);
+  const dejaAffichee = useRef(false);
 
   const poser = useCallback((liste: Simulation[]) => {
     courantes.current = liste;
@@ -91,19 +92,28 @@ export default function Application() {
   }, [depart, magasin]);
 
   useEffect(() => {
-    const surChangement = (event: StorageEvent) => {
-      if (event.storageArea === window.localStorage && rangement.estCleDeSimulation(event.key)) {
-        const enMemoire = courantes.current.filter(({ id }) => nonGardees.current.has(id));
-        const rangees = rangement.lister(window.localStorage).filter(({ id }) => !nonGardees.current.has(id));
-        const ouverte = courantes.current.find(
-          ({ id }) => affichee.current.page === "simulation" && id === affichee.current.id,
-        );
-        poser([...rangees, ...enMemoire]);
-        if (ouverte && rangement.estCleDe(event.key, ouverte) && rangees.some(({ id }) => id === ouverte.id)) {
-          setRevision((numero) => numero + 1);
-        }
+    const relire = (aChange: (ouverte: Simulation, rangee: Simulation) => boolean) => {
+      const enMemoire = courantes.current.filter(({ id }) => nonGardees.current.has(id));
+      const rangees = rangement.lister(window.localStorage).filter(({ id }) => !nonGardees.current.has(id));
+      const ouverte = courantes.current.find(
+        ({ id }) => affichee.current.page === "simulation" && id === affichee.current.id,
+      );
+      const rangee = rangees.find(({ id }) => id === ouverte?.id);
+      poser([...rangees, ...enMemoire]);
+      if (ouverte && rangee && aChange(ouverte, rangee)) {
+        setRevision((numero) => numero + 1);
       }
     };
+    const surChangement = (event: StorageEvent) => {
+      if (event.storageArea === window.localStorage && rangement.estCleDeSimulation(event.key)) {
+        relire((ouverte) => rangement.estCleDe(event.key, ouverte));
+      }
+    };
+    // Next garde cette page en mémoire quand on en visite une autre, mais elle n'entend plus les autres onglets.
+    if (dejaAffichee.current) {
+      relire((ouverte, rangee) => ouverte.modifieeLe !== rangee.modifieeLe || ouverte.etape !== rangee.etape);
+    }
+    dejaAffichee.current = true;
     window.addEventListener("storage", surChangement);
     return () => window.removeEventListener("storage", surChangement);
   }, [poser]);

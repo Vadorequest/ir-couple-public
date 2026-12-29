@@ -53,6 +53,7 @@ import {
   Revenus,
   type Contexte,
 } from "./etapes";
+import { EncartDon } from "./encartDon";
 import { Repartition, Verification } from "./resultat";
 import { SimulateurOfficiel } from "./simulateurOfficiel";
 import { AvecConfirmation, Carte, Encadre, PileVolets, Texte, Titre, type ContexteSource } from "./ui";
@@ -155,6 +156,8 @@ export default function Ecran({
       const lu = await lireAvis(octets.slice());
       if (!affiche.current) {
         // Le couple a quitté cette simulation pendant la lecture : rien n'est ajouté, pas même les images.
+        // Le message l'attend s'il visitait seulement une autre page du site.
+        setErreur("La lecture de ce document s'est arrêtée quand vous avez changé de page. Ajoutez-le de nouveau.");
         return;
       }
       const depot = deposer(saisie, lu, fichier.name);
@@ -367,6 +370,7 @@ export default function Ecran({
 
       <aside className="lg:col-start-2 xl:sticky xl:top-6 xl:col-start-3 xl:row-start-1 flex flex-col gap-4">
         <div className="hidden xl:block">{cadre}</div>
+        <EncartDon />
         <Suivi saisie={saisie} prenoms={prenoms} vues={new Set(etapes.slice(0, plusLoin + 1))} phrase={explication?.retenue.phrase} />
       </aside>
     </div>

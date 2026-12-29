@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NOM_DU_SITE, SITE } from "@/site/adresses";
+import { Entete } from "./entete";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,7 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rééquilibrage",
+  metadataBase: new URL(SITE),
+  title: { default: NOM_DU_SITE, template: `%s · ${NOM_DU_SITE}` },
+  openGraph: { siteName: NOM_DU_SITE, locale: "fr_FR", type: "website" },
   description: "Répartir l’impôt sur le revenu du foyer entre les deux déclarants.",
 };
 
@@ -28,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         suppressHydrationWarning
         className="min-h-screen bg-[#f4f0e8] font-sans text-stone-900"
       >
+        <Entete />
         {children}
       </body>
     </html>

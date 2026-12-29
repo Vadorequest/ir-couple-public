@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { empreinteDe, estUnLien, fragmentDe } from "@/parcours/lien";
 import { ANNEES_GEREES } from "@/parcours/saisie";
 import { estIdentifiee, type Simulation } from "@/parcours/simulations";
+import { NOM_DU_SITE } from "@/site/adresses";
 
-const TITRE_DE_PAGE = "Rééquilibrage";
+const TITRE_DE_PAGE = `Rééquilibrage · ${NOM_DU_SITE}`;
 
 /** Remet l'adresse et le titre ordinaires : le lien ne reste affiché que le temps d'ajouter le favori. */
 export function retirerLienDeLAdresse(): void {
@@ -45,6 +46,19 @@ export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauv
       courant = false;
     };
   }, [simulation, disponible]);
+
+  // Changer de page retire le lien de l'adresse : le revoir en revenant en arrière rouvrirait d'anciennes réponses.
+  useEffect(() => {
+    const surClic = (event: MouseEvent) => {
+      const nouvelOnglet = event.metaKey || event.ctrlKey || event.shiftKey;
+      if (!nouvelOnglet && event.target instanceof Element && event.target.closest('a[href^="/"]')) {
+        retirerLienDeLAdresse();
+        setGeste(null);
+      }
+    };
+    document.addEventListener("click", surClic, true);
+    return () => document.removeEventListener("click", surClic, true);
+  }, []);
 
   const annee = simulation.saisie.annee;
   if (disponible && !ANNEES_GEREES.some((geree) => geree === annee)) {
