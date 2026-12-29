@@ -42,10 +42,10 @@ export default function PageDons() {
       </div>
 
       <section className="flex flex-col gap-5 pt-6">
-        <h2 className={INTERTITRE}>Deux façons de soutenir</h2>
+        <h2 className={INTERTITRE}>Deux façons de soutenir mon travail</h2>
         <div className="grid gap-5 md:grid-cols-2">
           <Carte>
-            <Titre>Soutenir une association d&apos;intérêt général</Titre>
+            <Titre>Soutenir une association d&apos;intérêt général qui me tient à cœur</Titre>
             <Texte>Votre don à Propulseo finance le mentorat d&apos;un jeune.</Texte>
             <Encadre titre="Don éligible à une réduction d'impôt">
               <p>

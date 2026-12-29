@@ -21,14 +21,13 @@ export default function APropos() {
     <Page titre="Bonjour, je m'appelle Ambroise Dhenain">
       <div className="flex flex-col gap-5 text-[17px] leading-8 text-stone-800">
         <p>
-          Je suis développeur, et passionné par ce métier depuis mon plus jeune âge. Je crois que la technologie doit
-          d&apos;abord être mise au service de l&apos;utilité sociale : c&apos;est ce qu&apos;on appelle la « tech for good ».
+          Je suis développeur, et passionné par ce métier depuis mon plus jeune âge. Je suis profondément convaincu que la technologie doit
+          d&apos;abord être mise au service de l&apos;utilité sociale : c&apos;est ce qu&apos;on appelle communément la « tech for good ».
         </p>
         <p>
-          Quatre autres sujets me tiennent à cœur : l&apos;open source, l&apos;éducation, l&apos;entrepreneuriat et le
+          Plusieurs autres sujets me tiennent à cœur comme l&apos;open source, l&apos;éducation, l&apos;entrepreneuriat et le
           mentorat. C&apos;est ce qui m&apos;a conduit à cofonder l&apos;association{" "}
-          <Lien href={PROPULSEO}>Propulseo</Lien>. Elle aide des jeunes sans réseau ni grands moyens à
-          accéder au métier qu&apos;ils ont choisi.
+          <Lien href={PROPULSEO}>Propulseo</Lien>, une association d&apos;intérêt général qui aide des jeunes à déployer leur plein potentiel.
         </p>
         <p>
           J&apos;ai créé IR Couple parce que ma femme et moi en avions besoin.{" "}
