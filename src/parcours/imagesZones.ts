@@ -1,4 +1,4 @@
-import type { Depot, Origine, ValeurLue } from "./saisie";
+import type { Depot, Origine, PosteSocial, ValeurLue } from "./saisie";
 
 /** Une zone source dont on peut garder l'image, sans le PDF. */
 export type ZoneConservable = Pick<ValeurLue, "origine" | "page" | "libelle" | "bloc" | "zone">;
@@ -108,6 +108,12 @@ export async function rattacherImagesAnciennes(magasin: MagasinImages, id: strin
   return rattachees;
 }
 
+/** Les zones d'où viennent ces lignes. Une zone que plusieurs lignes partagent n'y figure qu'une fois. */
+export function sourcesDesLignes(lignes: PosteSocial[]): ValeurLue[] {
+  const sources = lignes.flatMap((ligne) => ligne.lu ?? ligne.revenu?.source ?? []);
+  return [...new Map(sources.map((source) => [cleZone(source), source])).values()];
+}
+
 /**
  * N'enregistre les images que d'un dépôt accepté, pour l'origine de ce fichier.
  * Les octets ne sont pas conservés : le rendu a lieu pendant l'appel.
@@ -128,8 +134,12 @@ export async function conserverImagesDuDepot(
     magasin,
     [
       ...depot.saisie.lues,
-      ...depot.saisie.capitauxMobiliersPostes.flatMap((poste) => poste.lu ?? []),
-      ...depot.saisie.postes.flatMap((poste) => poste.revenu?.source ?? []),
+      ...sourcesDesLignes([
+        ...depot.saisie.capitauxMobiliersPostes,
+        ...depot.saisie.postes,
+        ...depot.saisie.lignesOrigine.capitauxMobiliers,
+        ...depot.saisie.lignesOrigine.sociaux,
+      ]),
     ].filter((valeur) => valeur.origine === origine),
     (zone) => rendre(copie, zone),
   );

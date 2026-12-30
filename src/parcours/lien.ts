@@ -1,7 +1,7 @@
 import { bilanDe } from "./bilan";
 import { ORDRE } from "./catalogue";
 import { reprendreSaisie } from "./memoire";
-import { ANNEES_GEREES, RIEN_DECLARE, SAISIE_VIDE, type DocumentDepose, type Saisie, type ValeurLue } from "./saisie";
+import { ANNEES_GEREES, RIEN_DECLARE, SAISIE_VIDE, type DocumentDepose, type PosteSocial, type Saisie, type ValeurLue } from "./saisie";
 import { cleDossier, type ResultatSauve, type Simulation } from "./simulations";
 
 /**
@@ -194,6 +194,11 @@ export function resultatChange(sauve: ResultatSauve, actuel: ResultatSauve): boo
 /** Retire ce qui identifie le couple au-delà des prénoms, et la place des images, qui ne suivent pas le lien. */
 function sansIdentite(saisie: Saisie): Saisie {
   const sansZone = (valeur: ValeurLue): ValeurLue => ({ ...valeur, zone: null });
+  const ligneSansZone = (ligne: PosteSocial): PosteSocial => ({
+    ...ligne,
+    ...(ligne.lu ? { lu: sansZone(ligne.lu) } : {}),
+    ...(ligne.revenu ? { revenu: { ...ligne.revenu, source: sansZone(ligne.revenu.source) } } : {}),
+  });
   const sansNom = (document: DocumentDepose | null) => document && { ...document, nom: "" };
   // Un champ gardé par une ancienne version de l'outil n'est plus une réponse : le lien serait refusé à l'ouverture.
   const connue = Object.fromEntries(Object.entries(saisie).filter(([champ]) => Object.hasOwn(CONTROLES, champ))) as Saisie;
@@ -205,12 +210,12 @@ function sansIdentite(saisie: Saisie): Saisie {
     avis: sansNom(saisie.avis),
     declaration: sansNom(saisie.declaration),
     lues: saisie.lues.map(sansZone),
-    capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map((poste) =>
-      poste.lu ? { ...poste, lu: sansZone(poste.lu) } : poste,
-    ),
-    postes: saisie.postes.map((poste) =>
-      poste.revenu ? { ...poste, revenu: { ...poste.revenu, source: sansZone(poste.revenu.source) } } : poste,
-    ),
+    capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map(ligneSansZone),
+    postes: saisie.postes.map(ligneSansZone),
+    lignesOrigine: {
+      capitauxMobiliers: saisie.lignesOrigine.capitauxMobiliers.map(ligneSansZone),
+      sociaux: saisie.lignesOrigine.sociaux.map(ligneSansZone),
+    },
     lus: Object.fromEntries(Object.entries(saisie.lus).map(([champ, valeur]) => [champ, sansZone(valeur)])),
   };
 }
@@ -223,8 +228,8 @@ function sansIdentite(saisie: Saisie): Saisie {
  */
 export function empreinteDe(saisie: Saisie): string {
   const reponses = Object.entries(sansIdentite(saisie))
-    // Choisie ou lue, l'année est la même réponse.
-    .filter(([champ]) => champ !== "anneeChoisie")
+    // Choisie ou lue, l'année est la même réponse. Les lignes d'origine viennent des documents, pas du couple.
+    .filter(([champ]) => champ !== "anneeChoisie" && champ !== "lignesOrigine")
     .filter(([champ, valeur]) => stable(valeur) !== stable(SAISIE_VIDE[champ as keyof Saisie]))
     .sort(([a], [b]) => a.localeCompare(b));
   return condenser(stable(reponses));
@@ -396,6 +401,7 @@ const CONTROLES: Record<keyof Saisie, Controle> = {
   acomptesSociauxParts: paire(texte),
   soldeSociaux: ouNul(nombre),
   postes: lignes,
+  lignesOrigine: objet({ capitauxMobiliers: lignes, sociaux: lignes }),
   avance: nombre,
   compte: ouNul(compte),
   compteAvance: ouNul(compte),

@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { SEUIL_SOLDE } from "@/repartition/annees";
 import { formaterEuros, formaterParts } from "@/repartition/euros";
+import type { AvisLu } from "@/repartition/lireDocument";
 import { eurosPrelevementDejaPris, moitiePossible, phrasePrelevementDejaPris, repartir, surplusDeParts } from "@/repartition/repartir";
 import {
   aidesDe,
@@ -22,6 +23,16 @@ import {
 } from "@/parcours/catalogue";
 import { SANS_ENFANT, TITRES, controlerRepartition, creditSansDeclarant, dateDesDonsUtile, dateReleveDons, doitCompterLesEnfants, moitieSansEffet, partsEnfants, phraseEffetCompte, postesDe, situationDe, soldeDe } from "@/parcours/parcours";
 import { effetAnterieurs, effetDe, phraseEffetAvance } from "@/parcours/effets";
+import { NOMS_DOCUMENTS } from "@/parcours/bilan";
+import {
+  declarantManquant,
+  dejaOrigine,
+  lignesGardees,
+  reinitialiser,
+  relireDeclarant,
+  relireLignes,
+  type Relecture,
+} from "@/parcours/lignesOrigine";
 import {
   ANNEES_GEREES,
   nomDeFamille,
@@ -33,8 +44,11 @@ import {
   phraseAvisDejaDepose,
   phraseBilan,
   phraseDeclarationDejaDeposee,
+  sommeDesLignes,
   type DocumentDepose,
+  type CleOrigine,
   type Paire,
+  type PosteSocial,
   type Refus,
   type Saisie,
   type ValeurLue,
@@ -68,10 +82,19 @@ export type Contexte = {
   retour: () => void;
   continuer: () => void;
   blocage: string | null;
+  /** Lit un document sans l'ajouter à la simulation ; null s'il est illisible. */
+  lire: (fichier: File) => Promise<DocumentLu | null>;
+  /** Garde l'image des zones d'où viennent ces lignes. Le document lui-même n'est pas gardé. */
+  garderImages: (lignes: PosteSocial[], documents: DocumentLu[]) => void;
 };
+
+export type DocumentLu = { lu: AvisLu; octets: Uint8Array };
 
 /** Le chemin vers la simulation du même couple pour une autre année, déjà commencée ou à créer. */
 export type VersAnnee = { existe: boolean; aller: () => void };
+
+export const FICHIER_ILLISIBLE =
+  "Ce fichier n'a pas pu être lu. Vérifiez qu'il s'agit bien d'un PDF téléchargé depuis impots.gouv.fr.";
 
 const IMPOTS_GOUV = "https://www.impots.gouv.fr/accueil";
 
@@ -1564,6 +1587,9 @@ export function EtapeMontant({
           contexte={contexte.source}
         />
       ) : null}
+      {saisie.avis && (montant.cleTotal === "capitauxMobiliers" || montant.cleTotal === "sociaux") && !montant.horsVersement?.(saisie) ? (
+        <Reinitialiser key={montant.cleTotal} contexte={contexte} cle={montant.cleTotal} actuelles={lecture.lignes ?? []} />
+      ) : null}
       {montant.cleTotal === "capitauxMobiliers" && !saisie.avis && lecture.total > 0 ? (
         <ChampEuros
           label="Prélèvement déjà fait par la banque"
@@ -1585,6 +1611,168 @@ export function EtapeMontant({
       <Effet contexte={contexte} etape={etape.id} />
       <Barre retour={contexte.retour} continuer={contexte.continuer} blocage={contexte.blocage} />
     </Carte>
+  );
+}
+
+/**
+ * Revenir aux lignes préparées depuis le document. La copie gardée à l'import suffit ; sans elle,
+ * le document est demandé. Rien ne change avant la confirmation.
+ */
+function Reinitialiser({ contexte, cle, actuelles }: { contexte: Contexte; cle: CleOrigine; actuelles: PosteSocial[] }) {
+  const { saisie, maj, prenoms } = contexte;
+  const [ouvert, setOuvert] = useState(false);
+  const [relues, setRelues] = useState<PosteSocial[] | null>(null);
+  const [documents, setDocuments] = useState<DocumentLu[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  // Une lecture terminée après « Annuler », ou après le choix d'un autre fichier, est ignorée.
+  const lecture = useRef(0);
+  const gardees = lignesGardees(saisie, cle);
+  const proposees = relues ?? gardees;
+  const capitaux = cle === "capitauxMobiliers";
+  if (saisie[cle] === 0 && !saisie.lus[cle]?.valeur) {
+    return null;
+  }
+  if (!ouvert) {
+    // Une copie déjà affichée telle quelle ne laisse rien à réinitialiser.
+    return gardees && dejaOrigine(saisie, cle, gardees) ? null : (
+      <button
+        type="button"
+        onClick={() => setOuvert(true)}
+        className="self-start text-sm text-accent underline underline-offset-2"
+      >
+        Réinitialiser les lignes depuis {capitaux ? "votre déclaration des revenus" : "votre avis"}
+      </button>
+    );
+  }
+  const fermer = () => {
+    lecture.current += 1;
+    setOuvert(false);
+    setRelues(null);
+    setDocuments([]);
+    setErreur(null);
+  };
+  const relire = async (fichier: File, reprendre: (lu: AvisLu) => Relecture) => {
+    const numero = (lecture.current += 1);
+    const document = await contexte.lire(fichier);
+    if (numero !== lecture.current) {
+      return;
+    }
+    const relecture: Relecture = document
+      ? reprendre(document.lu)
+      : { erreur: FICHIER_ILLISIBLE };
+    if ("erreur" in relecture) {
+      setErreur(relecture.erreur);
+    } else if (document) {
+      setErreur(null);
+      setRelues(relecture.lignes);
+      setDocuments((dejaLus) => [...dejaLus, document]);
+    }
+  };
+  const annee = saisie.lus.annee?.valeur ?? saisie.annee;
+  return (
+    <section
+      aria-label="Réinitialiser les lignes"
+      className="flex flex-col gap-4 rounded-xl border border-stone-300 bg-white p-4 text-sm leading-6 text-stone-700"
+    >
+      <h3 className="font-semibold text-stone-900">Réinitialiser les lignes de cette étape</h3>
+      {proposees ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ApercuLignes titre="Vos lignes actuelles" lignes={actuelles} total={saisie[cle]} prenoms={prenoms} />
+            <ApercuLignes titre="Après la réinitialisation" lignes={proposees} total={sommeDesLignes(proposees)} prenoms={prenoms} />
+          </div>
+          <Encadre ton="attention">
+            Les lignes actuelles seront remplacées, y compris celles que vous avez ajoutées ou modifiées.{" "}
+            {capitaux
+              ? "Vous devrez indiquer de nouveau à qui appartient chaque ligne et, si besoin, le compte débité par la banque."
+              : "Vous devrez indiquer de nouveau à qui revient chaque ligne dont le déclarant n'est pas connu."}{" "}
+            Les autres étapes ne changent pas.
+          </Encadre>
+          {!capitaux && declarantManquant(proposees) ? (
+            <div className="flex flex-col gap-2">
+              <p>
+                Votre déclaration des revenus peut indiquer à qui appartiennent les revenus d&apos;activité indépendante
+                (cases 5HY et 5IY). Vous pouvez l&apos;ajouter, ou indiquer le déclarant vous-même après la
+                réinitialisation.
+              </p>
+              <Depot
+                libelle={`Votre déclaration des revenus ${annee}, au format PDF (facultatif)`}
+                onFichier={(fichier) => void relire(fichier, (lu) => relireDeclarant(saisie, proposees, lu))}
+              />
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p>
+            {capitaux
+              ? `La déclaration des revenus détaille ces lignes par organisme. Cette simulation n'en a pas de copie : choisissez votre déclaration des revenus ${annee}.`
+              : `L'avis détaille ces lignes. Cette simulation n'en a pas de copie : choisissez de nouveau ${NOMS_DOCUMENTS[saisie.avis?.modele ?? "inconnu"]} sur les revenus ${annee}.`}{" "}
+            Le fichier est lu dans votre navigateur, sans être envoyé ni conservé. Vous verrez les nouvelles lignes avant
+            de confirmer.
+          </p>
+          <Depot
+            libelle={capitaux ? `Votre déclaration des revenus ${annee}, au format PDF` : `Votre avis sur les revenus ${annee}, au format PDF`}
+            onFichier={(fichier) => void relire(fichier, (lu) => relireLignes(saisie, cle, lu))}
+          />
+        </>
+      )}
+      {erreur ? <Encadre ton="attention">{erreur}</Encadre> : null}
+      <div className="flex flex-wrap gap-2">
+        {proposees ? (
+          <button
+            type="button"
+            className="rounded-lg bg-accent px-4 py-2 font-medium text-white"
+            onClick={() => {
+              maj(reinitialiser(saisie, cle, proposees));
+              contexte.garderImages(proposees, documents);
+              fermer();
+            }}
+          >
+            Remplacer mes lignes
+          </button>
+        ) : null}
+        <button type="button" onClick={fermer} className="rounded-lg border border-stone-300 bg-white px-4 py-2">
+          Annuler
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ApercuLignes({
+  titre,
+  lignes,
+  total,
+  prenoms,
+}: {
+  titre: string;
+  lignes: PosteSocial[];
+  total: number;
+  prenoms: Paire<string>;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-medium text-stone-900">{titre}</p>
+      {lignes.length === 0 ? <p>Aucune ligne.</p> : null}
+      <ul className="flex flex-col gap-2">
+        {lignes.map((ligne) => (
+          <li key={ligne.id} className="rounded-lg bg-stone-50 px-3 py-2">
+            <span className="flex justify-between gap-3">
+              <span className="min-w-0 break-words">{ligne.libelle.trim() || "Ligne sans nom"}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formaterEuros(lireEuros(ligne.montant) ?? 0)}</span>
+            </span>
+            <span className="text-stone-500">
+              {ligne.pour === null ? "Déclarant à indiquer" : ligne.pour === "moitie" ? "Moitié chacun" : prenoms[ligne.pour]}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="flex justify-between gap-3 px-3 font-medium text-stone-900">
+        <span>Total de cette étape</span>
+        <span className="shrink-0 tabular-nums">{formaterEuros(total)}</span>
+      </p>
+    </div>
   );
 }
 

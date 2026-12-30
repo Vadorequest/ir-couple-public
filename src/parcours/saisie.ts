@@ -90,6 +90,9 @@ export type PosteSocial = {
   revenu?: { source: ValeurLue; taux: number | null; calcule: number };
 };
 
+/** Les montants dont les lignes sont préparées depuis un document. */
+export type CleOrigine = "capitauxMobiliers" | "sociaux";
+
 /** Champs dont la valeur peut venir d'un document, et donc être comparée à la valeur lue. */
 export type Champ =
   | "annee"
@@ -206,6 +209,8 @@ export type Saisie = {
    */
   soldeSociaux: number | null;
   postes: PosteSocial[];
+  /** Les lignes telles que les documents les ont données, pour pouvoir y revenir ; vides si rien n'a été préparé. */
+  lignesOrigine: Record<CleOrigine, PosteSocial[]>;
   avance: number;
   compte: "commun" | Index | null;
   /** Compte qui a reçu l'avance sur réductions et crédits d'impôt ; null tant que ce n'est pas indiqué. */
@@ -269,6 +274,7 @@ export const SAISIE_VIDE: Saisie = {
   acomptesSociauxParts: ["", ""],
   soldeSociaux: null,
   postes: [],
+  lignesOrigine: { capitauxMobiliers: [], sociaux: [] },
   avance: 0,
   compte: null,
   compteAvance: null,
@@ -302,75 +308,86 @@ function valeurDe(avis: AvisLu, libelle: string) {
   return avis.valeurs.find((valeur) => valeur.libelle === libelle);
 }
 
-/**
- * Une ligne par versement que la déclaration détaille, sans déclarant : elle ne dit pas à qui il appartient.
- * Rien n'est repris si la somme ne fait pas le total retenu, ou si le couple a déjà complété ses lignes.
- */
-function capitauxDeclares(saisie: Saisie, versements: VersementLu[]): Partial<Saisie> {
-  const somme = versements.reduce((total, versement) => total + versement.valeur, 0);
+/** Une ligne par versement que la déclaration détaille, sans déclarant : elle ne dit pas à qui il appartient. */
+export function lignesDesVersements(versements: VersementLu[]): PosteSocial[] {
+  return versements.map(({ caseFiscale, organisme, ...source }) => ({
+    ...nouveauPoste(String(source.valeur)),
+    libelle: organisme,
+    caseFiscale,
+    lu: { ...source, origine: "declaration" as const },
+  }));
+}
+
+export function sommeDesLignes(lignes: PosteSocial[]): number {
+  return lignes.reduce((total, ligne) => total + (lireEuros(ligne.montant) ?? 0), 0);
+}
+
+/** Les lignes ne sont reprises que si leur somme fait le total de l'avis, ou celui que le couple a corrigé. */
+export function fontLeTotal(saisie: Saisie, montant: CleOrigine, lignes: PosteSocial[]): boolean {
+  const somme = sommeDesLignes(lignes);
+  return lignes.length > 0 && (somme === saisie[montant] || somme === saisie.lus[montant]?.valeur);
+}
+
+/** Les lignes de la déclaration sont gardées comme lignes d'origine, et affichées si le couple n'a rien complété. */
+function capitauxDeclares(
+  saisie: Saisie,
+  versements: VersementLu[],
+): Pick<Saisie, "lignesOrigine"> & Partial<Pick<Saisie, "capitauxMobiliersPostes">> {
+  const lignes = lignesDesVersements(versements);
   const intactes = saisie.capitauxMobiliersPostes.every((poste) => poste.pour === null && poste.libelle.trim() === "");
-  if (versements.length === 0 || somme !== saisie.capitauxMobiliers || !intactes) {
-    return {};
-  }
   return {
-    capitauxMobiliersPostes: versements.map(({ caseFiscale, organisme, ...source }) => ({
-      ...nouveauPoste(String(source.valeur)),
-      libelle: organisme,
-      caseFiscale,
-      lu: { ...source, origine: "declaration" as const },
-    })),
+    lignesOrigine: {
+      ...saisie.lignesOrigine,
+      capitauxMobiliers: fontLeTotal(saisie, "capitauxMobiliers", lignes) ? lignes : [],
+    },
+    ...(lignes.length > 0 && sommeDesLignes(lignes) === saisie.capitauxMobiliers && intactes
+      ? { capitauxMobiliersPostes: lignes }
+      : {}),
   };
 }
 
 /** Une ligne par revenu du tableau de l'avis. Le déclarant reste à indiquer : l'avis ne le donne pas. */
-function sociauxDetailles(revenus: RevenuSocialLu[]): Partial<Saisie> {
-  if (revenus.length === 0) {
-    return {};
-  }
-  return {
-    postes: revenus.map(({ nature, prelevement, taux, ...source }) => ({
-      ...nouveauPoste(String(prelevement)),
-      libelle: nature,
-      revenu: { source: { ...source, origine: "avis" as const }, taux, calcule: prelevement },
-    })),
-  };
+export function lignesDesRevenusSociaux(revenus: RevenuSocialLu[]): PosteSocial[] {
+  return revenus.map(({ nature, prelevement, taux, ...source }) => ({
+    ...nouveauPoste(String(prelevement)),
+    libelle: nature,
+    revenu: { source: { ...source, origine: "avis" as const }, taux, calcule: prelevement },
+  }));
 }
 
 /**
  * Les cases 5HY et 5IY disent à quel déclarant appartiennent les revenus d'activité indépendante de l'avis.
  * Rien n'est attribué si leur somme ne fait pas la ligne de l'avis, ou si le couple a déjà complété cette ligne.
  */
-function sociauxDeclares(saisie: Saisie, declaration: AvisLu): Partial<Saisie> {
-  const sources = LIBELLES_REVENUS_SOCIAUX.map((libelle) => valeurDe(declaration, libelle));
+export function attribuerActivite(postes: PosteSocial[], valeurs: readonly ZoneSource[]): PosteSocial[] {
+  const sources = LIBELLES_REVENUS_SOCIAUX.map((libelle) => valeurs.find((valeur) => valeur.libelle === libelle));
   const bases = sources.map((source) => source?.valeur ?? 0);
-  return {
-    postes: saisie.postes.flatMap((poste) => {
-      const { revenu } = poste;
-      const intact = revenu && poste.pour === null && poste.montant === String(revenu.calcule);
-      if (!intact || !estActiviteIndependante(poste) || bases[0] + bases[1] !== revenu.source.valeur) {
-        return [poste];
-      }
-      const montants = partagerArrondi(revenu.calcule, bases);
-      return ([0, 1] as const).flatMap((index) => {
-        const source = sources[index];
-        return source && source.valeur > 0
-          ? [
-              {
-                ...nouveauPoste(String(montants[index])),
-                libelle: poste.libelle,
-                pour: index,
-                caseFiscale: CASES_REVENUS_SOCIAUX[index],
-                revenu: {
-                  source: { ...source, origine: "declaration" as const },
-                  taux: revenu.taux,
-                  calcule: montants[index],
-                },
+  return postes.flatMap((poste) => {
+    const { revenu } = poste;
+    const intact = revenu && poste.pour === null && poste.montant === String(revenu.calcule);
+    if (!intact || !estActiviteIndependante(poste) || bases[0] + bases[1] !== revenu.source.valeur) {
+      return [poste];
+    }
+    const montants = partagerArrondi(revenu.calcule, bases);
+    return ([0, 1] as const).flatMap((index) => {
+      const source = sources[index];
+      return source && source.valeur > 0
+        ? [
+            {
+              ...nouveauPoste(String(montants[index])),
+              libelle: poste.libelle,
+              pour: index,
+              caseFiscale: CASES_REVENUS_SOCIAUX[index],
+              revenu: {
+                source: { ...source, origine: "declaration" as const },
+                taux: revenu.taux,
+                calcule: montants[index],
               },
-            ]
-          : [];
-      });
-    }),
-  };
+            },
+          ]
+        : [];
+    });
+  });
 }
 
 /** `anneeRefusee` : l'année du document, quand c'est elle qui l'a fait refuser. */
@@ -432,6 +449,7 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
     lire("exoneres.1", "Revenus exonérés nets, conjoint 2") ?? 0,
   ];
   const montants = montantsLus(lire, nouveauPoste);
+  const sociaux = lignesDesRevenusSociaux(avis.revenusSociaux ?? []);
   const avance = lire("avance", "Avance sur réductions et crédits") ?? 0;
   const declarant1 = avis.personnes.findIndex((personne) => personne.declarant === 1);
   const premier: Index | null = declarant1 === 0 ? 0 : declarant1 === 1 ? 1 : null;
@@ -465,7 +483,8 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
       versementLiberatoire: [0, 0],
       sansVersementLiberatoire: [false, false],
       ...montants,
-      ...sociauxDetailles(avis.revenusSociaux ?? []),
+      ...(sociaux.length > 0 ? { postes: sociaux } : {}),
+      lignesOrigine: { capitauxMobiliers: [], sociaux },
       soldeSociaux: valeurDe(avis, "Solde des prélèvements sociaux")?.valeur ?? null,
       donDifficulteReleveParts: null,
       choixSurcout: "methode",
@@ -515,6 +534,7 @@ export function deposerDeclaration(saisie: Saisie, declaration: AvisLu, nom: str
     const connu = un + deux > 0 && (total === 0 || un + deux === total);
     return connu ? poserParts(montant, un + deux, [String(un), String(deux)]) : {};
   });
+  const capitaux = capitauxDeclares(saisie, declaration.versements ?? []);
   return {
     saisie: {
       ...saisie,
@@ -533,8 +553,12 @@ export function deposerDeclaration(saisie: Saisie, declaration: AvisLu, nom: str
             ""),
       ) as Paire<string>,
       ...Object.assign({}, ...repris),
-      ...capitauxDeclares(saisie, declaration.versements ?? []),
-      ...sociauxDeclares(saisie, declaration),
+      ...capitaux,
+      postes: attribuerActivite(saisie.postes, declaration.valeurs),
+      lignesOrigine: {
+        ...capitaux.lignesOrigine,
+        sociaux: attribuerActivite(saisie.lignesOrigine.sociaux, declaration.valeurs),
+      },
       versementsDeclares: (declaration.versements ?? []).reduce((total, versement) => total + versement.valeur, 0),
     },
   };

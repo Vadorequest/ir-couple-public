@@ -5,7 +5,7 @@ import { formaterEuros } from "@/repartition/euros";
 import type { Explication } from "@/repartition/expliquer";
 import { imageDeZone, lireAvis } from "@/repartition/lireDocument";
 import { NOMS_DOCUMENTS, explicationDe, nomDocumentDe } from "@/parcours/bilan";
-import { conserverImagesDuDepot, imageConservee, oublierImages, type MagasinImages } from "@/parcours/imagesZones";
+import { conserverImages, conserverImagesDuDepot, imageConservee, sourcesDesLignes, oublierImages, type MagasinImages } from "@/parcours/imagesZones";
 import { lignesImpotForfaitaire, promptVerification, type LignePrompt } from "@/repartition/promptVerification";
 import { repartir, type PartageBonus } from "@/repartition/repartir";
 import { resultatChange } from "@/parcours/lien";
@@ -37,6 +37,7 @@ import {
   type Champ,
   type Origine,
   type Paire,
+  type PosteSocial,
   type Refus,
   type Saisie,
   type ValeurLue,
@@ -52,7 +53,9 @@ import {
   Foyer,
   Introduction,
   Revenus,
+  FICHIER_ILLISIBLE,
   type Contexte,
+  type DocumentLu,
   type VersAnnee,
 } from "./etapes";
 import { EncartDon } from "./encartDon";
@@ -181,11 +184,37 @@ export default function Ecran({
         await oublierImages(images);
       }
     } catch {
-      setRefus({ erreur: "Ce fichier n'a pas pu être lu. Vérifiez qu'il s'agit bien d'un PDF téléchargé depuis impots.gouv.fr." });
+      setRefus({ erreur: FICHIER_ILLISIBLE });
+    }
+  }
+
+  async function lire(fichier: File): Promise<DocumentLu | null> {
+    try {
+      const octets = new Uint8Array(await fichier.arrayBuffer());
+      return { lu: await lireAvis(octets.slice()), octets };
+    } catch {
+      return null;
+    }
+  }
+
+  async function garderImages(lignes: PosteSocial[], documents: DocumentLu[]) {
+    const sources = sourcesDesLignes(lignes);
+    for (const { lu, octets } of documents) {
+      const origine: Origine = lu.modele === "declaration-en-ligne" ? "declaration" : "avis";
+      await conserverImages(
+        images,
+        sources.filter((source) => source.origine === origine),
+        (zone) => imageDeZone(octets, zone),
+      );
+    }
+    if (!encoreGardee()) {
+      await oublierImages(images);
     }
   }
 
   const contexte: Contexte = {
+    lire,
+    garderImages: (lignes, documents) => void garderImages(lignes, documents),
     saisie,
     maj,
     prenoms,
