@@ -39,7 +39,7 @@ export default function Accueil() {
   return (
     <Page
       titre="Payez-vous plus que votre part de l'impôt ?"
-      chapeau="Pour un couple marié ou pacsé, l'administration calcule un seul impôt, sans dire qui devrait payer quoi. Si vous le divisez en deux, la personne qui gagne le moins paie souvent plus que sa part."
+      chapeau="Pour un couple marié ou pacsé, l'administration calcule un seul impôt, sans dire qui devrait payer quoi. Si vous le divisez en deux, la personne qui gagne le moins paie souvent plus qu'elle ne devrait."
     >
       <RelaisLien />
       <div className="flex flex-col items-start gap-3">
