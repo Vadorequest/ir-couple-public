@@ -109,15 +109,15 @@ export default function Accueil() {
               ),
             },
             {
-              titre: "Versement libératoire",
+              titre: "Versement libératoire (EI)",
               contenu: (
                 <CasDeFigure
                   exemple={VERSEMENT_LIBERATOIRE}
                   situation={
                     <>
                       <b>{VERSEMENT_LIBERATOIRE.prenoms[0]}</b> a {formaterEuros(VERSEMENT_LIBERATOIRE.revenus[0])} de revenu imposable.{" "}
-                      <b>{VERSEMENT_LIBERATOIRE.prenoms[1]}</b> a une micro-entreprise, qui représente{" "}
-                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} de revenus après abattement. <br />
+                      <b>{VERSEMENT_LIBERATOIRE.prenoms[1]}</b> exerce en entreprise individuelle, sous le régime de la micro-entreprise. Après
+                      abattement, cette activité représente {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} de revenus exonérés. <br />
                       {VERSEMENT_LIBERATOIRE.prenoms[1]} paie déjà l&apos;impôt sur cette activité chaque mois, avec ses cotisations : c&apos;est le
                       versement libératoire.
                     </>
