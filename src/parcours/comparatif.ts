@@ -1,6 +1,14 @@
 import { formaterEuros } from "@/repartition/euros";
 import { ORDRE, textesPartageBonus } from "@/repartition/expliquer";
-import { partDuSoldeDe, repartir, versementSigne, type RepartitionRetenue, type Resultat, type Situation } from "@/repartition/repartir";
+import {
+  partDuSoldeDe,
+  repartir,
+  versementSigne,
+  type ChoixPartageBonus,
+  type RepartitionRetenue,
+  type Resultat,
+  type Situation,
+} from "@/repartition/repartir";
 import { bilanDe, type Bilan } from "./bilan";
 import { situationDe } from "./parcours";
 import { ANNEES_GEREES, type Paire } from "./saisie";
@@ -12,6 +20,8 @@ export type Montants = { parts: Paire<number>; versement: number };
 /** Ce que donne chaque méthode, à côté de deux repères qui ne se choisissent pas. */
 export type Comparaison = {
   methodes: Record<RepartitionRetenue, Montants>;
+  /** Le bonus partagé selon chaque option ; les deux sont égales quand le choix ne se pose pas. */
+  optionsBonus: Record<ChoixPartageBonus, Montants>;
   moitie: Paire<number>;
   horsCouple: Paire<number>;
 };
@@ -24,6 +34,8 @@ export type AnneeComptee = {
   avecAnterieurs: boolean;
   /** Qui profite de l'économie avec le bonus partagé. Une phrase, sans son point. */
   partageBonus: string;
+  /** Les deux options du bonus partagé, et celle de la simulation ; null quand le choix ne se pose pas. */
+  choixBonus: { retenue: ChoixPartageBonus; titres: Record<ChoixPartageBonus, string> } | null;
   comparaison: Comparaison;
 };
 
@@ -48,32 +60,44 @@ export function anneeCompteeDe(simulation: Simulation, prenoms: Paire<string> | 
   // Le déclarant 1 peut changer d'une année à l'autre : les montants suivent le prénom.
   const inverse = prenoms !== null && comparable(saisie.prenoms[0]) !== comparable(prenoms[0]);
   const ranger = <T>([un, deux]: Paire<T>): Paire<T> => (inverse ? [deux, un] : [un, deux]);
-  const montantsDe = (methode: RepartitionRetenue): Montants => {
-    const resultat = repartir(situationDe(saisie, methode));
+  const montantsDe = (methode: RepartitionRetenue, option?: ChoixPartageBonus): Montants => {
+    const situation = situationDe(saisie, methode);
+    const resultat = repartir(option ? { ...situation, choixPartageBonus: option } : situation);
     const signe = versementSigne(resultat.reequilibrage);
     return { parts: ranger(resultat.partsJustes[methode]), versement: inverse ? 0 - signe : signe };
   };
+  const choixBonus = choixBonusDe(saisie.prenoms, bilan.resultat);
   return {
     annee: saisie.annee,
     simulation,
     methode: saisie.methode,
     reserve: bilan.reserve,
     avecAnterieurs: saisie.reequilibragesAnterieurs.some((montant) => montant > 0),
-    partageBonus: partageBonusDe(prenoms ? ranger(prenoms) : saisie.prenoms, bilan.resultat),
+    partageBonus: choixBonus ? choixBonus.titres[choixBonus.retenue] : partageSansChoix(bilan.resultat),
+    choixBonus,
     comparaison: {
-      methodes: parMethode(montantsDe),
+      methodes: parMethode((methode) => montantsDe(methode)),
+      optionsBonus: parOption((option) => montantsDe("bonusPartage", option)),
       moitie: ranger(partsMoitieMoitie(situationDe(saisie), bilan.resultat)),
       horsCouple: ranger(bilan.resultat.impotsIndividuels),
     },
   };
 }
 
-/** Le choix du couple s'il en avait un à faire ; sinon l'économie, quand il y en a une, se partage d'elle-même en deux. */
-function partageBonusDe(prenoms: Paire<string>, { partageBonus, impotsIndividuels, impotBareme }: Resultat): string {
-  if (partageBonus) {
-    const { options } = textesPartageBonus(prenoms, impotsIndividuels, partageBonus);
-    return options.find(({ id }) => id === partageBonus.choix)!.titre.replace(/\.$/, "");
+/** Une phrase par option, sans son point. */
+function choixBonusDe(prenoms: Paire<string>, { partageBonus, impotsIndividuels }: Resultat): AnneeComptee["choixBonus"] {
+  if (!partageBonus) {
+    return null;
   }
+  const { options } = textesPartageBonus(prenoms, impotsIndividuels, partageBonus);
+  return {
+    retenue: partageBonus.choix,
+    titres: parOption((option) => options.find(({ id }) => id === option)!.titre.replace(/\.$/, "")),
+  };
+}
+
+/** Sans choix à faire, l'économie, quand il y en a une, se partage d'elle-même en deux. */
+function partageSansChoix({ impotsIndividuels, impotBareme }: Resultat): string {
   return impotsIndividuels[0] + impotsIndividuels[1] > impotBareme
     ? "L'économie est partagée en deux"
     : "Il n'y a pas d'économie à partager";
@@ -131,6 +155,7 @@ export function vueEnsembleDe(dossier: Dossier, choisies: readonly string[]): Vu
     choix: additionner(annees.map(({ comparaison, methode }) => comparaison.methodes[methode])),
     total: {
       methodes: parMethode((id) => additionner(annees.map(({ comparaison }) => comparaison.methodes[id]))),
+      optionsBonus: parOption((option) => additionner(annees.map(({ comparaison }) => comparaison.optionsBonus[option]))),
       moitie: sommer(annees.map(({ comparaison }) => comparaison.moitie)),
       horsCouple: sommer(annees.map(({ comparaison }) => comparaison.horsCouple)),
     },
@@ -152,6 +177,10 @@ export function prenomsIdentiques([un, deux]: Paire<string>): boolean {
 
 function parMethode(valeur: (id: RepartitionRetenue) => Montants): Comparaison["methodes"] {
   return Object.fromEntries(ORDRE.map((id) => [id, valeur(id)])) as Comparaison["methodes"];
+}
+
+function parOption<T>(valeur: (option: ChoixPartageBonus) => T): Record<ChoixPartageBonus, T> {
+  return { partAZero: valeur("partAZero"), toutPartager: valeur("toutPartager") };
 }
 
 function additionner(montants: Montants[]): Montants {
@@ -211,6 +240,46 @@ export function phrasesPartageBonus(annees: readonly Pick<AnneeComptee, "annee" 
     const concernees = annees.filter(({ partageBonus }) => partageBonus === partage).map(({ annee }) => annee);
     return `${partage} en ${enumererAnnees(concernees)}.`;
   });
+}
+
+/** Qui garderait l'économie si le couple ne la partageait jamais en deux, pour les seules années où il a le choix. */
+export function phrasesSansPartage(annees: readonly Pick<AnneeComptee, "annee" | "choixBonus">[]): string[] {
+  return phrasesPartageBonus(
+    annees.flatMap(({ annee, choixBonus }) => (choixBonus ? [{ annee, partageBonus: choixBonus.titres.partAZero }] : [])),
+  );
+}
+
+/** Pourquoi une année n'a qu'une ligne pour le bonus partagé ; rien à ajouter s'il n'y a pas d'économie. */
+export function phraseSansChoix({ choixBonus, comparaison }: Pick<AnneeComptee, "choixBonus" | "comparaison">): string | null {
+  return choixBonus === null && economieDe(comparaison, comparaison.methodes.bonusPartage).foyer > 0
+    ? "Il n'y a pas d'autre option cette année, car chacun profite déjà de la moitié de l'économie."
+    : null;
+}
+
+/** Les années qui comptent pour le même montant dans les deux totaux du bonus partagé, et pourquoi. */
+export function phrasesAnneesSansChoix(
+  annees: readonly Pick<AnneeComptee, "annee" | "partageBonus" | "choixBonus">[],
+): string[] {
+  const sansChoix = annees.filter(({ choixBonus }) => choixBonus === null);
+  if (sansChoix.length === 0) {
+    return [];
+  }
+  const concernees = enumererAnnees(sansChoix.map(({ annee }) => annee));
+  return [
+    `Vous n'avez pas ce choix en ${concernees} : les deux options donnent le même montant.`,
+    ...phrasesPartageBonus(sansChoix),
+  ];
+}
+
+/** Ce que partager l'économie en deux change pour chacun, par rapport à l'autre option. */
+export function phraseEcartOptions(prenoms: Paire<string>, { partAZero, toutPartager }: Comparaison["optionsBonus"]): string {
+  const ecart = Math.round(toutPartager.parts[0] - partAZero.parts[0]);
+  if (ecart === 0) {
+    return "Les parts d'impôt sont les mêmes qu'avec l'option précédente.";
+  }
+  const [plus, moins] = ecart > 0 ? prenoms : [prenoms[1], prenoms[0]];
+  const montant = formaterEuros(Math.abs(ecart));
+  return `Par rapport à l'option précédente, la part d'impôt augmente de ${montant} pour ${plus}, et baisse de ${montant} pour ${moins}.`;
 }
 
 /** Ce que couper en deux le reste de l'impôt change pour chacun, par rapport à l'impôt hors couple. */

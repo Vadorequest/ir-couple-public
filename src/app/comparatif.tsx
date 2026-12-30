@@ -2,10 +2,14 @@ import { useId, type ReactNode } from "react";
 import {
   economieDe,
   enumererAnnees,
+  phraseEcartOptions,
   phraseEconomieChacun,
   phraseEconomieFoyer,
   phraseMoitie,
+  phraseSansChoix,
+  phrasesAnneesSansChoix,
   phrasesPartageBonus,
+  phrasesSansPartage,
   phraseVersement,
   type AnneeComptee,
   type Comparaison,
@@ -15,7 +19,7 @@ import {
 import type { Paire } from "@/parcours/saisie";
 import { formaterEuros } from "@/repartition/euros";
 import { METHODES, ORDRE } from "@/repartition/expliquer";
-import type { RepartitionRetenue } from "@/repartition/repartir";
+import type { ChoixPartageBonus, RepartitionRetenue } from "@/repartition/repartir";
 import { BoutonReplier } from "./ui";
 
 /** Une couleur par personne, la même partout sur la page. */
@@ -24,14 +28,20 @@ const COULEURS: Paire<string> = ["#008a76", "#c4762a"];
 type LigneAffichee = {
   cle: string;
   titre: string;
+  /** L'option du bonus partagé, sous son titre. */
+  option?: string;
   precisions?: string[];
   parts: Paire<number>;
   /** Absent pour un repère, qui n'est pas une méthode à choisir. */
   versement?: number;
+  /** Sous le versement : ce que cette option change. */
+  ecart?: string;
   /** À la place du versement : une phrase mise en avant, puis son détail. */
   commentaire?: { principal: string; detail: string };
   /** Rangée mise en avant : la méthode choisie, ou le total des choix. */
   choisie?: boolean;
+  /** L'option de la simulation, quand le bonus partagé n'est pas la méthode choisie. */
+  optionRetenue?: boolean;
 };
 
 /** Ce que chaque méthode donne pour une année terminée. */
@@ -44,13 +54,33 @@ export function MethodesDeLAnnee({
   comptee: AnneeComptee;
   reperes: "bref" | "explique";
 }) {
-  const { comparaison, methode } = comptee;
+  const { comparaison, methode, choixBonus } = comptee;
+  const sansChoix = phraseSansChoix(comptee);
+  const optionDe = ({ retenue, titres }: NonNullable<AnneeComptee["choixBonus"]>, option: ChoixPartageBonus) => ({
+    option: `${titres[option]}.`,
+    choisie: methode === "bonusPartage" && retenue === option,
+    optionRetenue: methode !== "bonusPartage" && retenue === option,
+  });
+  const lignesBonus: LigneAffichee[] = choixBonus
+    ? lignesOptions(prenoms, comparaison, {
+        partAZero: optionDe(choixBonus, "partAZero"),
+        toutPartager: optionDe(choixBonus, "toutPartager"),
+      })
+    : [
+        {
+          ...ligneMethode(comparaison, "bonusPartage", methode),
+          precisions: [`${comptee.partageBonus}.`, ...(sansChoix ? [sansChoix] : [])],
+        },
+      ];
   return (
     <>
       <Tableau
         titre={`Ce que donne chaque méthode de répartition pour les revenus ${comptee.annee}`}
         prenoms={prenoms}
-        groupes={[lignesMethodes(comparaison, methode, [], [`${comptee.partageBonus}.`]), lignesReperes(prenoms, comparaison, comparaison.methodes[methode], reperes)]}
+        groupes={[
+          lignesMethodes(comparaison, methode, [], lignesBonus),
+          lignesReperes(prenoms, comparaison, comparaison.methodes[methode], reperes),
+        ]}
       />
       {comptee.avecAnterieurs ? <NoteAnterieurs /> : null}
     </>
@@ -82,6 +112,20 @@ export function VueDEnsemble({
   const de = (reserve: AnneeComptee["reserve"]) => annees.filter((annee) => annee.reserve === reserve).map(({ annee }) => annee);
   const fausses = de("fausse");
   const nonControlees = de("non-controlee");
+  const memeMethode = "La même méthode chaque année";
+  const memeOption = "Le bonus partagé chaque année, avec la même option quand vous avez le choix";
+  const lignesBonus: LigneAffichee[] = annees.some(({ choixBonus }) => choixBonus)
+    ? lignesOptions(prenoms, total, {
+        partAZero: {
+          option: "Sans partager l'économie en deux",
+          precisions: [memeOption, ...phrasesSansPartage(annees), ...phrasesAnneesSansChoix(annees)],
+        },
+        toutPartager: {
+          option: "En partageant l'économie en deux",
+          precisions: [memeOption],
+        },
+      })
+    : [{ ...ligneMethode(total, "bonusPartage", null), precisions: [memeMethode, ...phrasesPartageBonus(annees)] }];
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-accent/30 bg-accent-soft/60 p-6 shadow-sm">
       <div className="flex flex-col gap-1">
@@ -132,7 +176,7 @@ export function VueDEnsemble({
                     ...choix,
                   },
                 ],
-                lignesMethodes(total, null, ["La même méthode chaque année"], phrasesPartageBonus(annees)),
+                lignesMethodes(total, null, [memeMethode], lignesBonus),
                 lignesReperes(prenoms, total, choix, "explique", annees.length),
               ]}
             />
@@ -166,20 +210,37 @@ function phraseTotal(prenoms: Paire<string>, { versement }: Montants): string {
   return `Avec les méthodes de répartition de l'impôt choisies, ${de} devrait verser ${formaterEuros(Math.abs(versement))} à ${vers} au total.`;
 }
 
-/** `partageBonus` dit qui profite de l'économie, sous le seul bonus partagé. */
+function ligneMethode(comparaison: Comparaison, id: RepartitionRetenue, choisie: RepartitionRetenue | null): LigneAffichee {
+  return { cle: id, titre: METHODES[id].titre, choisie: id === choisie, ...comparaison.methodes[id] };
+}
+
+/** Le bonus partagé a ses propres lignes : une seule, ou une par option. */
 function lignesMethodes(
   comparaison: Comparaison,
   choisie: RepartitionRetenue | null,
   precisions: string[],
-  partageBonus: string[],
+  lignesBonus: LigneAffichee[],
 ): LigneAffichee[] {
-  return ORDRE.map((id) => ({
-    cle: id,
-    titre: METHODES[id].titre,
-    precisions: id === "bonusPartage" ? [...precisions, ...partageBonus] : precisions,
-    choisie: id === choisie,
-    ...comparaison.methodes[id],
-  }));
+  return ORDRE.flatMap((id) => (id === "bonusPartage" ? lignesBonus : [{ ...ligneMethode(comparaison, id, choisie), precisions }]));
+}
+
+/** Les deux options du bonus partagé, l'une sous l'autre, et l'écart entre elles. */
+function lignesOptions(
+  prenoms: Paire<string>,
+  { optionsBonus }: Comparaison,
+  textes: Record<ChoixPartageBonus, Pick<LigneAffichee, "option" | "precisions" | "choisie" | "optionRetenue">>,
+): LigneAffichee[] {
+  const { titre } = METHODES.bonusPartage;
+  return [
+    { cle: "partAZero", titre, ...textes.partAZero, ...optionsBonus.partAZero },
+    {
+      cle: "toutPartager",
+      titre,
+      ...textes.toutPartager,
+      ...optionsBonus.toutPartager,
+      ecart: phraseEcartOptions(prenoms, optionsBonus),
+    },
+  ];
 }
 
 /** Les repères sont expliqués une fois, dans la vue d'ensemble ou, sans elle, sous chaque année. */
@@ -254,14 +315,17 @@ function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<st
 }
 
 function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<string> }) {
-  const { titre, precisions = [], parts, versement, commentaire, choisie } = ligne;
+  const { titre, option, precisions = [], parts, versement, ecart, commentaire, choisie, optionRetenue } = ligne;
   const texteVersement: ReactNode = commentaire ? (
     <>
       <span className="block font-semibold text-accent">{insecable(commentaire.principal)}</span>
       <span className="block">{insecable(commentaire.detail)}</span>
     </>
   ) : versement === undefined ? null : (
-    insecable(phraseVersement(prenoms, versement))
+    <>
+      <span className="block">{insecable(phraseVersement(prenoms, versement))}</span>
+      {ecart ? <span className="block font-normal text-stone-600">{insecable(ecart)}</span> : null}
+    </>
   );
   const montant = `px-2 py-2 text-right align-top tabular-nums whitespace-nowrap ${choisie ? "font-semibold text-stone-900" : "text-stone-700"}`;
   return (
@@ -272,7 +336,11 @@ function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<strin
           {choisie && ligne.cle !== "choix" ? (
             <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-white">choisie</span>
           ) : null}
+          {optionRetenue ? (
+            <span className="rounded-full border border-stone-300 px-2 py-0.5 text-xs text-stone-600">option de votre simulation</span>
+          ) : null}
         </span>
+        {option ? <span className="block text-stone-800">{option}</span> : null}
         {precisions.map((precision) => (
           <span key={precision} className="block text-xs leading-5 text-stone-500">
             {precision}
