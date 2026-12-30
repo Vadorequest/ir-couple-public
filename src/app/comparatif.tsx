@@ -275,6 +275,7 @@ function lignesReperes(
 
 function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<string>; groupes: LigneAffichee[][] }) {
   const recoit = groupes.flat().some(({ parts }) => parts.some((part) => part < 0));
+  const hachure = groupes.flat().some(({ parts }) => parts.some((part) => part < 0) && parts[0] + parts[1] > 0);
   const entete = "px-2 pb-2 align-bottom text-xs font-medium text-stone-600";
   return (
     <div className="flex flex-col gap-2">
@@ -308,7 +309,10 @@ function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<st
         ))}
       </table>
       {recoit ? (
-        <p className="px-2 text-xs leading-5 text-stone-500">Un montant négatif est une somme que cette personne recevrait.</p>
+        <p className="px-2 text-xs leading-5 text-stone-500">
+          Un montant négatif est une somme que cette personne recevrait.
+          {hachure ? " Dans la barre, la partie hachurée est cette somme, que l'autre personne paierait en plus de l'impôt du foyer." : null}
+        </p>
       ) : null}
     </div>
   );
@@ -363,24 +367,39 @@ function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<strin
   );
 }
 
-/** Le partage de l'impôt en une barre ; absente quand une part est négative, car elle n'aurait pas de sens. */
+/**
+ * Le partage de l'impôt en une barre. Quand l'un reçoit de l'argent, la barre est celle de l'autre : ce qui va à l'impôt
+ * du foyer est plein, ce qui revient à l'autre personne est hachuré. Sans impôt à payer pour le foyer, il n'y a pas de barre.
+ */
 function Proportion({ prenoms, parts }: { prenoms: Paire<string>; parts: Paire<number> }) {
   const somme = parts[0] + parts[1];
-  if (somme <= 0 || parts.some((part) => part < 0)) {
+  if (somme <= 0) {
     return null;
   }
+  const payeur = parts[0] < 0 ? 1 : parts[1] < 0 ? 0 : null;
   const premier = Math.round((parts[0] / somme) * 100);
+  const segments =
+    payeur === null
+      ? parts.map((part, index) => ({ part, fond: COULEURS[index] }))
+      : [
+          { part: somme, fond: COULEURS[payeur] },
+          { part: parts[payeur] - somme, fond: hachures(COULEURS[payeur]) },
+        ];
+  const titre =
+    payeur === null
+      ? `${prenoms[0]} paierait ${premier} % de l'impôt, et ${prenoms[1]} ${100 - premier} %.`
+      : `${prenoms[payeur]} paierait ${formaterEuros(parts[payeur])}, dont ${formaterEuros(somme)} pour l'impôt du foyer et ${formaterEuros(parts[payeur] - somme)} pour ${prenoms[payeur === 0 ? 1 : 0]}.`;
   return (
-    <span
-      aria-hidden="true"
-      title={`${prenoms[0]} paierait ${premier} % de l'impôt, et ${prenoms[1]} ${100 - premier} %.`}
-      className="flex h-4 max-w-56 items-center gap-0.5 lg:max-w-sm"
-    >
-      {parts.map((part, index) =>
+    <span aria-hidden="true" title={titre} className="flex h-4 max-w-56 items-center gap-0.5 lg:max-w-sm">
+      {segments.map(({ part, fond }, index) =>
         part > 0 ? (
-          <span key={index} className="h-2 min-w-0.5 rounded-sm" style={{ background: COULEURS[index], flexGrow: part, flexBasis: 0 }} />
+          <span key={index} className="h-2 min-w-0.5 rounded-sm" style={{ background: fond, flexGrow: part, flexBasis: 0 }} />
         ) : null,
       )}
     </span>
   );
+}
+
+function hachures(couleur: string): string {
+  return `repeating-linear-gradient(135deg, ${couleur} 0 2px, ${couleur}33 2px 5px)`;
 }
