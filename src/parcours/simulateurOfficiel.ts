@@ -1,5 +1,5 @@
 import { NON_CALCULE } from "@/repartition/lireDocument";
-import { repartir, surplusDeParts, type EnfantsACharge, type Resultat } from "@/repartition/repartir";
+import { repartir, surplusDeParts, type EnfantsACharge } from "@/repartition/repartir";
 import { anomaliesDe, doitCompterLesEnfants, partsEnfants, prenomsAffiches, SANS_ENFANT, situationDe } from "./parcours";
 import { RIEN_DECLARE, type Index, type MontantsDeclares, type Paire, type Saisie } from "./saisie";
 
@@ -22,11 +22,6 @@ export type Comparaison = {
   attendu: number;
   /** Impôt sous le seuil de recouvrement : le site l'affiche, alors que l'outil retient 0 €. */
   nonReclame: number;
-  /**
-   * Impôt calculé sans la réduction outre-mer, qui n'est pas transmise : c'est lui qui se compare au résultat
-   * officiel. Null si cette réduction ne change rien ici.
-   */
-  sansOutreMer: number | null;
 };
 
 /** Montants déclarés à demander, parce que les documents ne les donnent pas avec certitude. */
@@ -214,10 +209,19 @@ function casesEnfants({ exclusifs, alternes }: EnfantsACharge): CaseTransmise[] 
   ];
 }
 
+/**
+ * Investissement outre-mer de l'année, donné en location à une entreprise. La lettre du milieu suit l'année des revenus.
+ * L'avis ne dit pas le type d'investissement, mais jusqu'au plafond ci-dessous toutes les cases donnent le même impôt.
+ */
+const CASES_OUTRE_MER: Record<number, string> = { 2020: "HGS", 2021: "HHS", 2022: "HIS", 2023: "HJS", 2024: "HKS", 2025: "HLS" };
+
+/** Plafond des avantages fiscaux avec un investissement outre-mer (CGI, art. 200-0 A). L'outil ne l'applique pas. */
+const PLAFOND_OUTRE_MER = 18_000;
+
 /** Montants que le simulateur ne rattache à personne, pour une personne ou pour les deux. */
 function casesCommunes(saisie: Saisie, qui: Index[], credit: number): CaseTransmise[] {
   const { conjoints } = situationDe(saisie);
-  const somme = (champ: "csgDeductible" | "revenusForfaitaires" | "don" | "donDifficulte" | "donDifficulteReleve") =>
+  const somme = (champ: "csgDeductible" | "revenusForfaitaires" | "don" | "donDifficulte" | "donDifficulteReleve" | "reductionLue") =>
     Math.round(qui.reduce((total: number, index) => total + (conjoints[index][champ] ?? 0), 0));
   const placements = somme("revenusForfaitaires");
   const releves = somme("donDifficulteReleve");
@@ -229,6 +233,7 @@ function casesCommunes(saisie: Saisie, qui: Index[], credit: number): CaseTransm
     { code: "7UD", libelle: "Dons aux personnes en difficulté", valeur: somme("donDifficulte") - releves },
     { code: "7UQ", libelle: "Dons aux personnes en difficulté, plafond relevé", valeur: releves },
     { code: "7UF", libelle: "Autres dons", valeur: somme("don") },
+    { code: CASES_OUTRE_MER[saisie.annee], libelle: "Réduction outre-mer", valeur: somme("reductionLue") },
   ];
 }
 
@@ -255,26 +260,9 @@ export function adresseOfficielle(annee: number, situation: "M" | "C", cases: Ca
   return `https://simulateur-ir-ifi.impots.gouv.fr/cgi-bin/calc-${annee + 1}.cgi?${parametres}`;
 }
 
-function resultatSansOutreMer(saisie: Saisie): Resultat {
-  const situation = situationDe(saisie);
-  const [un, deux] = situation.conjoints;
-  return repartir({ ...situation, conjoints: [{ ...un, reductionLue: 0 }, { ...deux, reductionLue: 0 }] });
-}
-
-/** L'impôt que le simulateur affiche, y compris sous le seuil de recouvrement. */
-function impotAffiche(resultat: Resultat, pour: Comparaison["pour"]): number {
-  if (pour !== "foyer") {
-    return resultat.impotsIndividuels[pour] + resultat.impotsNonReclames[pour];
-  }
-  return resultat.impotMoteur === 0 ? Math.max(0, resultat.impotMoteurAvantSeuil) : resultat.impotMoteur;
-}
-
-const siDifferent = (montant: number, reference: number) => (montant === reference ? null : montant);
-
 export function comparaisonsDe(saisie: Saisie): Comparaison[] {
   const prenoms = prenomsAffiches(saisie);
   const resultat = repartir(situationDe(saisie));
-  const sansReduction = resultatSansOutreMer(saisie);
   const enfants = enfantsDe(saisie);
   const declares = ([0, 1] as const).map((index) => declareDe(saisie, index, prenoms[index]));
   const { credit } = resultat.forfaitaire;
@@ -298,7 +286,6 @@ export function comparaisonsDe(saisie: Saisie): Comparaison[] {
       manques: [...declares[0].manques, ...declares[1].manques],
       attendu: resultat.impotMoteur,
       nonReclame: resultat.impotMoteur === 0 ? Math.max(0, resultat.impotMoteurAvantSeuil) : 0,
-      sansOutreMer: siDifferent(impotAffiche(sansReduction, "foyer"), impotAffiche(resultat, "foyer")),
     },
     "M",
     [
@@ -319,7 +306,6 @@ export function comparaisonsDe(saisie: Saisie): Comparaison[] {
         manques: declares[index].manques,
         attendu: resultat.impotsIndividuels[index],
         nonReclame: resultat.impotsNonReclames[index],
-        sansOutreMer: siDifferent(impotAffiche(sansReduction, index), impotAffiche(resultat, index)),
       },
       "C",
       [
@@ -348,10 +334,10 @@ export function lignesNonTransmises(saisie: Saisie): LigneNonTransmise[] {
       effet: "L'outil ne la reconnaît pas. Les deux montants peuvent être identiques, et différer de votre avis.",
     });
   }
-  if (saisie.outreMer > 0) {
+  if (saisie.outreMer > PLAFOND_OUTRE_MER) {
     lignes.push({
-      nom: "Réduction outre-mer",
-      effet: "L'outil en tient compte, mais ne la transmet pas. L'impôt du simulateur officiel peut donc être plus élevé. Quand c'est le cas, le montant à comparer est indiqué pour chaque simulation.",
+      nom: "Le type de votre investissement outre-mer",
+      effet: "La réduction est transmise comme celle d'un investissement donné en location à une entreprise. Au-delà de 18 000 € de réduction, un plafond peut s'appliquer selon le type d'investissement. L'outil ne calcule pas ce plafond : le bon montant d'impôt peut être plus élevé que celui de l'outil et que celui du simulateur officiel.",
     });
   }
   if (doitCompterLesEnfants(saisie) && saisie.demiParts.some((demiParts) => demiParts > 0 && demiParts !== 1)) {

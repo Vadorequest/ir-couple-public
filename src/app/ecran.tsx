@@ -481,12 +481,11 @@ function texteDeVerification(
     methodes: explication.methodes.map((methode) => ({ titre: methode.titre, parts: methode.parts, phrase: methode.phrase })),
     incertitudes: anomalies.map((anomalie) => `${anomalie.titre}. ${anomalie.texte}`),
     simulateurOfficiel: {
-      comparaisons: comparaisonsDe(saisie).map(({ pour, adresse, manques, attendu, sansOutreMer }) => ({
+      comparaisons: comparaisonsDe(saisie).map(({ pour, adresse, manques, attendu }) => ({
         nom: pour === "foyer" ? "Le foyer" : `${prenoms[pour]}, en déclarant séparément`,
         adresse,
         manques,
         attendu,
-        sansOutreMer,
       })),
       nonTransmises: lignesNonTransmises(saisie).map(({ nom, effet }) => `${nom}. ${effet}`),
     },
