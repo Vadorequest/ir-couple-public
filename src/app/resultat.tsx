@@ -162,11 +162,11 @@ export function Repartition({
                 ))}
               </ul>
               <div className="text-sm leading-6 text-stone-800">
-                <p className="font-medium text-accent">Ce qui la rend juste</p>
+                <p className="font-medium text-accent">Avantages</p>
                 <p>{methode.pointFort}</p>
               </div>
               <div className="text-sm leading-6 text-stone-800">
-                <p className="font-medium text-amber-800">Sa limite</p>
+                <p className="font-medium text-amber-800">Inconvénients</p>
                 <p>{methode.limite}</p>
               </div>
               {!actif ? (
