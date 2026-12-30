@@ -84,7 +84,7 @@ function Panneau({
       <Encadre ton="attention" titre="Ce lien contient toutes vos années">
         <p>
           Il contient {incluses.length} simulations, pour les revenus {enumererAnnees(annees)}
-          {enCours ? ", y compris celles qui ne sont pas terminées" : ""}. Envoyez-le seulement à une personne qui peut voir tous ces montants.
+          {enCours ? ", y compris celles qui ne sont pas terminées" : ""}. Envoyez-le seulement à une personne habilitée à accéder à ces informations.
         </p>
       </Encadre>
       {absentes.length > 0 ? (
@@ -143,9 +143,6 @@ function Panneau({
         il contient la même chose.
       </p>
       <AvertissementLien />
-      <p className="text-xs leading-5 text-stone-500">
-        La date de la dernière modification de chaque simulation y figure aussi.
-      </p>
     </section>
   );
 }
