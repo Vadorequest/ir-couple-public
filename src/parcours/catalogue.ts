@@ -153,6 +153,12 @@ const siPresent =
   (saisie: Saisie): boolean =>
     saisie.mode === "manuel" || saisie[cle] > 0;
 
+/**
+ * Part déductible de la CSG sur les revenus du patrimoine. Brochure pratique de la DGFiP, « Charges déductibles du
+ * revenu », qui dit aussi que la CSG liée à la case 2BH n'est pas comprise dans le montant prérempli de la case 6DE.
+ */
+const TAUX_CSG_DEDUCTIBLE = 0.068;
+
 const csg: DefinitionMontant = {
   forme: "parts",
   cleTotal: "csg",
@@ -162,13 +168,26 @@ const csg: DefinitionMontant = {
   titreRecap: "CSG déductible",
   libellePrompt: "CSG déductible",
   groupePrompt: "apresExoneres",
-  textes: [
-    "Quand vous payez des prélèvements sociaux sur des revenus du patrimoine, une partie de la CSG est déduite de votre revenu imposable l'année suivante. Le plus souvent, elle vient de loyers (revenus fonciers), d'intérêts ou de dividendes imposés au barème, ou de plus-values.",
-    "Aucun document n'indique à qui elle appartient, et l'outil ne peut pas le deviner. Elle revient à la personne qui détenait les revenus qui l'ont produite, et elle baisse l'impôt de cette personne.",
+  textes: (saisie) => {
+    const avant = saisie.annee - 1;
+    return [
+      `Cette CSG vient en général des prélèvements sociaux calculés sur vos revenus ${avant}. L'administration en déduit une partie de votre revenu imposable l'année suivante. Le plus souvent, il s'agit de loyers, de revenus d'une activité indépendante qui n'ont pas supporté de cotisations sociales, ou de plus-values.`,
+      `Pour savoir quels revenus l'ont produite, ouvrez votre avis d'impôt sur les revenus ${avant}, à la rubrique « Prélèvements sociaux ». Le tableau « Détail des revenus » donne leur nature et leur montant. En dessous, la ligne « Montant de CSG déductible sur revenus du patrimoine » doit afficher le même montant que cette étape.`,
+      ...(saisie.csg > 0
+        ? [
+            `La partie déductible représente en général 6,8 % des revenus concernés. ${formaterEuros(saisie.csg)} de CSG déductible correspondent donc à environ ${formaterEuros(Math.round(saisie.csg / TAUX_CSG_DEDUCTIBLE))} de revenus : cherchez un montant proche dans ce tableau.`,
+          ]
+        : []),
+      `Votre déclaration des revenus ${avant} indique ensuite, pour une activité indépendante, à quel déclarant appartient ce revenu. Pour un loyer ou une plus-value, elle ne le précise pas toujours : la CSG revient à la personne qui détenait le bien. Elle baisse l'impôt de cette personne.`,
+    ];
+  },
+  infos: [
+    "Les revenus de capitaux mobiliers « déjà soumis aux prélèvements sociaux avec CSG déductible » (case 2BH) n'expliquent ce montant que si vous avez choisi de les imposer au barème (case 2OP). L'administration ajoute alors cette déduction elle-même. S'ils sont imposés au taux forfaitaire, ils n'en donnent aucune.",
+    "Si un avis de dégrèvement a annulé ces prélèvements sociaux par la suite, il indique aussi la baisse de CSG déductible, et l'année au titre de laquelle vous devez la déclarer.",
   ],
   label: "CSG déductible",
   caseFiscale: "6DE",
-  aide: ["Sur votre avis, ligne « CSG déductible ». Laissez 0 si cela ne vous concerne pas."],
+  aide: ["Sur votre avis, ligne « CSG déductible », sous le revenu brut global. Laissez 0 si cela ne vous concerne pas."],
 };
 
 const dons: DefinitionMontant = {
