@@ -28,7 +28,7 @@ const COULEURS: Paire<string> = ["#008a76", "#c4762a"];
 type LigneAffichee = {
   cle: string;
   titre: string;
-  /** L'option du bonus partagé, sous son titre. */
+  /** L'option du bonus partagé, à la suite de son titre. */
   option?: string;
   precisions?: string[];
   parts: Paire<number>;
@@ -57,7 +57,7 @@ export function MethodesDeLAnnee({
   const { comparaison, methode, choixBonus } = comptee;
   const sansChoix = phraseSansChoix(comptee);
   const optionDe = ({ retenue, titres }: NonNullable<AnneeComptee["choixBonus"]>, option: ChoixPartageBonus) => ({
-    option: `${titres[option]}.`,
+    option: titres[option],
     choisie: methode === "bonusPartage" && retenue === option,
     optionRetenue: methode !== "bonusPartage" && retenue === option,
   });
@@ -336,7 +336,15 @@ function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<strin
     <tr className={choisie ? "bg-accent-soft" : undefined}>
       <th scope="row" className="px-2 py-2 text-left align-top font-normal">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={choisie ? "font-semibold text-stone-900" : "text-stone-800"}>{titre}</span>
+          <span className={choisie && !option ? "font-semibold text-stone-900" : "text-stone-800"}>
+            {titre}
+            {option ? (
+              <>
+                {" - "}
+                <strong className="font-semibold text-stone-900">{option}</strong>
+              </>
+            ) : null}
+          </span>
           {choisie && ligne.cle !== "choix" ? (
             <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-white">choisie</span>
           ) : null}
@@ -344,7 +352,6 @@ function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<strin
             <span className="rounded-full border border-stone-300 px-2 py-0.5 text-xs text-stone-600">option de votre simulation</span>
           ) : null}
         </span>
-        {option ? <span className="block text-stone-800">{option}</span> : null}
         {precisions.map((precision) => (
           <span key={precision} className="block text-xs leading-5 text-stone-500">
             {precision}
