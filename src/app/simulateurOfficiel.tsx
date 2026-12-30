@@ -178,7 +178,7 @@ function UneComparaison({
   accord: boolean;
 }) {
   const [copie, setCopie] = useState(false);
-  const { adresse, attendu, nonReclame, pour } = comparaison;
+  const { adresse, attendu, nonReclame, pour, sansOutreMer } = comparaison;
   const libelle = pour === "foyer" ? "Comparer pour le foyer" : `Comparer pour ${prenoms[pour]}`;
   const ouvrable = accord && adresse !== null;
   const style = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white";
@@ -187,16 +187,26 @@ function UneComparaison({
       <div className="flex flex-col gap-1">
         <h3 className="font-semibold text-stone-900">{nomDe(comparaison, prenoms)}</h3>
         <p className="text-sm leading-6 text-stone-700">
-          L&apos;outil calcule <strong className="tabular-nums">{formaterEuros(attendu)}</strong> d&apos;impôt. Sur le
-          simulateur officiel, comparez avec la ligne « Impôt sur le revenu net ».
+          L&apos;outil calcule <strong className="tabular-nums">{formaterEuros(attendu)}</strong> d&apos;impôt.{" "}
+          {sansOutreMer === null
+            ? "Sur le simulateur officiel, comparez avec la ligne « Impôt sur le revenu net »."
+            : null}
         </p>
+        {sansOutreMer === null ? null : (
+          <p className="rounded-lg border border-info/40 bg-info-soft px-3 py-2 text-sm leading-6 text-info">
+            Le simulateur officiel devrait afficher environ{" "}
+            <strong className="tabular-nums">{formaterEuros(sansOutreMer)}</strong> à la ligne « Impôt sur le revenu
+            net ». Cet écart est normal : l&apos;outil ne transmet pas votre réduction outre-mer, alors qu&apos;il en
+            tient compte dans son propre calcul.
+          </p>
+        )}
         {pour === "foyer" ? null : (
           <p className="text-sm leading-6 text-stone-600">
             Cette simulation est hypothétique, puisque vous déclarez ensemble. Elle contrôle l&apos;impôt hors couple,
             qui sert à comparer les trois méthodes.
           </p>
         )}
-        {nonReclame > 0 ? (
+        {nonReclame > 0 && sansOutreMer === null ? (
           <p className="text-sm leading-6 text-stone-600">
             Le simulateur officiel peut afficher {formaterEuros(nonReclame)} d&apos;impôt. L&apos;administration ne
             réclame pas un impôt inférieur à 61 € : l&apos;outil retient donc 0 €.

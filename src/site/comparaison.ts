@@ -25,6 +25,7 @@ const IEC_TARIFS = "https://www.impotsencouple.fr/tarifs";
 const IEC_ANALYSE = "https://www.impotsencouple.fr/premium";
 const DP = "https://deuxpots.fr/";
 const DP_CODE = "https://github.com/tbelhalfaoui/deuxpots";
+const DP_LECTURE = "https://github.com/tbelhalfaoui/deuxpots/blob/beb4e38/backend/deuxpots/pdf_tax_parser.py";
 const CSP = "https://github.com/rem42/chacun-sa-part";
 
 export const NOMS: Record<Outil, { nom: string; adresse?: string }> = {
@@ -231,10 +232,15 @@ export const GROUPES: Groupe[] = [
       },
       {
         titre: "Investissement outre-mer",
+        pourquoi: "Par exemple un investissement Girardin. La réduction baisse l'impôt de la personne qui a investi.",
         avis: {
           ici: ici("bon", CASE_PARTAGEE),
-          impotsEnCouple: inconnu,
-          deuxPots: dp("bon", CASE_PARTAGEE),
+          impotsEnCouple: iec("mauvais", "Il n'est pas demandé", IEC_ANALYSE),
+          deuxPots: dp(
+            "partiel",
+            "Il n'est pas lu dans votre déclaration. Vous pouvez l'ajouter vous-même, mais seulement s'il date de 2022 ou avant",
+            DP_LECTURE,
+          ),
           chacunSaPart: csp("bon", CASE_PARTAGEE),
         },
       },

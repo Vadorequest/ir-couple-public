@@ -1,5 +1,5 @@
 import { NON_CALCULE } from "@/repartition/lireDocument";
-import { repartir, surplusDeParts, type EnfantsACharge } from "@/repartition/repartir";
+import { repartir, surplusDeParts, type EnfantsACharge, type Resultat } from "@/repartition/repartir";
 import { anomaliesDe, doitCompterLesEnfants, partsEnfants, prenomsAffiches, SANS_ENFANT, situationDe } from "./parcours";
 import { RIEN_DECLARE, type Index, type MontantsDeclares, type Paire, type Saisie } from "./saisie";
 
@@ -22,6 +22,11 @@ export type Comparaison = {
   attendu: number;
   /** Impôt sous le seuil de recouvrement : le site l'affiche, alors que l'outil retient 0 €. */
   nonReclame: number;
+  /**
+   * Impôt calculé sans la réduction outre-mer, qui n'est pas transmise : c'est lui qui se compare au résultat
+   * officiel. Null si cette réduction ne change rien ici.
+   */
+  sansOutreMer: number | null;
 };
 
 /** Montants déclarés à demander, parce que les documents ne les donnent pas avec certitude. */
@@ -250,15 +255,32 @@ export function adresseOfficielle(annee: number, situation: "M" | "C", cases: Ca
   return `https://simulateur-ir-ifi.impots.gouv.fr/cgi-bin/calc-${annee + 1}.cgi?${parametres}`;
 }
 
+function resultatSansOutreMer(saisie: Saisie): Resultat {
+  const situation = situationDe(saisie);
+  const [un, deux] = situation.conjoints;
+  return repartir({ ...situation, conjoints: [{ ...un, reductionLue: 0 }, { ...deux, reductionLue: 0 }] });
+}
+
+/** L'impôt que le simulateur affiche, y compris sous le seuil de recouvrement. */
+function impotAffiche(resultat: Resultat, pour: Comparaison["pour"]): number {
+  if (pour !== "foyer") {
+    return resultat.impotsIndividuels[pour] + resultat.impotsNonReclames[pour];
+  }
+  return resultat.impotMoteur === 0 ? Math.max(0, resultat.impotMoteurAvantSeuil) : resultat.impotMoteur;
+}
+
+const siDifferent = (montant: number, reference: number) => (montant === reference ? null : montant);
+
 export function comparaisonsDe(saisie: Saisie): Comparaison[] {
   const prenoms = prenomsAffiches(saisie);
   const resultat = repartir(situationDe(saisie));
+  const sansReduction = resultatSansOutreMer(saisie);
   const enfants = enfantsDe(saisie);
   const declares = ([0, 1] as const).map((index) => declareDe(saisie, index, prenoms[index]));
   const { credit } = resultat.forfaitaire;
 
   const comparer = (
-    base: Pick<Comparaison, "pour" | "manques" | "attendu" | "nonReclame">,
+    base: Omit<Comparaison, "cases" | "adresse">,
     situation: "M" | "C",
     toutes: CaseTransmise[],
   ): Comparaison => {
@@ -276,6 +298,7 @@ export function comparaisonsDe(saisie: Saisie): Comparaison[] {
       manques: [...declares[0].manques, ...declares[1].manques],
       attendu: resultat.impotMoteur,
       nonReclame: resultat.impotMoteur === 0 ? Math.max(0, resultat.impotMoteurAvantSeuil) : 0,
+      sansOutreMer: siDifferent(impotAffiche(sansReduction, "foyer"), impotAffiche(resultat, "foyer")),
     },
     "M",
     [
@@ -296,6 +319,7 @@ export function comparaisonsDe(saisie: Saisie): Comparaison[] {
         manques: declares[index].manques,
         attendu: resultat.impotsIndividuels[index],
         nonReclame: resultat.impotsNonReclames[index],
+        sansOutreMer: siDifferent(impotAffiche(sansReduction, index), impotAffiche(resultat, index)),
       },
       "C",
       [
@@ -327,7 +351,7 @@ export function lignesNonTransmises(saisie: Saisie): LigneNonTransmise[] {
   if (saisie.outreMer > 0) {
     lignes.push({
       nom: "Réduction outre-mer",
-      effet: "L'outil en tient compte, mais elle n'est pas transmise. L'impôt du simulateur officiel peut donc être plus élevé.",
+      effet: "L'outil en tient compte, mais ne la transmet pas. L'impôt du simulateur officiel peut donc être plus élevé. Quand c'est le cas, le montant à comparer est indiqué pour chaque simulation.",
     });
   }
   if (doitCompterLesEnfants(saisie) && saisie.demiParts.some((demiParts) => demiParts > 0 && demiParts !== 1)) {

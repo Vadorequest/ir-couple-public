@@ -22,6 +22,8 @@ export type MethodeExpliquee = {
   phrase: string;
   /** Ce qui aurait dû être versé et ce qui l'a déjà été ; vide sans rééquilibrage antérieur. */
   rappelAnterieurs: string[];
+  /** D'où vient le versement quand la part d'impôt de la personne qui verse est de 0 € ; null sinon. */
+  origineVersement: string | null;
   principe: string;
   pointFort: string;
   limite: string;
@@ -153,6 +155,7 @@ export function expliquer(entree: EntreeExplication): Explication {
       reequilibrage: calcul.reequilibrage,
       phrase: phraseReequilibrage(prenoms, calcul),
       rappelAnterieurs: phrasesAnterieurs(prenoms, calcul),
+      origineVersement: origineVersement(prenoms, situation, calcul, partsJustes),
       ...textes,
       horsCouple: [
         comparerAuHorsCouple(prenoms[0], partsJustes[0], seuls[0]),
@@ -171,6 +174,40 @@ export function expliquer(entree: EntreeExplication): Explication {
     methodes,
     detail: detail(entree, resultat, retenue, revenus),
   };
+}
+
+/**
+ * Un versement sans part d'impôt surprend : il vient de ce que chacun a déjà payé ou reçu. Les montants ne sont
+ * donnés que s'ils retombent exactement sur le versement.
+ */
+function origineVersement(
+  prenoms: Paire<string>,
+  situation: Situation,
+  calcul: Resultat,
+  parts: Paire<number>,
+): string | null {
+  const { de, montantEuros } = calcul.reequilibrage;
+  if (montantEuros === 0 || parts[de] !== 0) {
+    return null;
+  }
+  const prenom = prenoms[de];
+  const debut = `Ce versement n'est pas une part d'impôt : celle qui revient à ${prenom} est de ${formaterEuros(0)}.`;
+  const conjoint = situation.conjoints[de];
+  const paye =
+    conjoint.prelevementALaSource +
+    (conjoint.acomptes ?? 0) +
+    (conjoint.acomptesSociaux ?? 0) +
+    calcul.prelevementsDejaPayes[de] +
+    calcul.forfaitaire.credit[de];
+  const enTrop = paye - calcul.forfaitaire.impot[de] - calcul.prelevementsSociaux[de];
+  const recu = -calcul.partsDuSolde[de];
+  if (enTrop >= 0 && recu > 0 && recu - enTrop === montantEuros) {
+    const avance = (situation.avance?.montant ?? 0) > 0 ? " (avance sur les réductions et crédits d'impôt comprise)" : "";
+    const compte = situation.compteDuSolde === "commun" ? ", partagé par moitié sur le compte joint" : "";
+    const avant = enTrop === 0 ? `${prenom} n'avait rien payé en trop` : `${prenom} avait payé ${formaterEuros(enTrop)} en trop`;
+    return `${debut} Il vient du remboursement de ${formaterEuros(-calcul.solde)}${avance}${compte}. ${avant}, mais a reçu ${formaterEuros(recu)}. La différence, ${formaterEuros(montantEuros)}, revient à ${prenoms[de === 0 ? 1 : 0]}.`;
+  }
+  return `${debut} Il vient des autres montants que chacun a payés, reçus ou doit encore. Le tableau « Le rééquilibrage », dans le détail du calcul, les donne un par un.`;
 }
 
 /** Ce que la méthode répartit encore, une fois le surcoût attribué à part. */
@@ -420,6 +457,18 @@ function detail(
     const avant = resultat.impotsAvantDons[index];
     const reduction = resultat.reductionsDons[index];
     const don = (situation.conjoints[index].don ?? 0) + (situation.conjoints[index].donDifficulte ?? 0);
+    const outreMer = situation.conjoints[index].reductionLue ?? 0;
+    const apresDons = avant - reduction;
+    const nonReclame = resultat.impotsNonReclames[index];
+    const reductions = [...(don > 0 ? ["la réduction pour dons"] : []), ...(outreMer > 0 ? ["la réduction outre-mer"] : [])];
+    const avantReductions = reductions.length > 0 ? `, avant ${reductions.join(" et ")}` : "";
+    // L'impôt « après » une réduction ne compte jamais celles qui suivent.
+    const resteApres = (montant: number, suite: boolean) =>
+      suite
+        ? ` Il reste alors ${formaterEuros(montant)} d'impôt.`
+        : nonReclame > 0
+          ? ""
+          : ` En déclarant séparément, ${prenom} paierait donc ${formaterEuros(montant)} d'impôt.`;
     const exoneres = situation.conjoints[index].exoneres ?? 0;
     if (exoneres > 0) {
       seulTexte.push(
@@ -432,14 +481,7 @@ function detail(
       );
     } else {
       seulTexte.push(
-        `Avec ${formaterEuros(revenus[index])} de revenu imposable et ${partsTexte}, ${prenom} aurait dû payer ${formaterEuros(avant)} d'impôt en déclarant séparément${don > 0 ? ", avant la réduction pour dons" : ""}.`,
-      );
-    }
-    if (don > 0) {
-      seulTexte.push(
-        reduction < resultat.reductionsDonsTheoriques[index]
-          ? `Les dons de ${formaterEuros(don)} donnent droit à une réduction, mais elle est limitée à l'impôt dû : ${prenom} ne paierait plus rien, et le reste de la réduction ne profite qu'au couple.`
-          : `Les dons de ${formaterEuros(don)} donnent droit à une réduction de ${formaterEuros(reduction)} (${(situation.conjoints[index].donDifficulte ?? 0) > 0 ? "75 % pour les dons aux personnes en difficulté jusqu'au plafond, 66 % pour le reste" : "66 % du don, dans la limite de 20 % du revenu imposable"}). En déclarant séparément, ${prenom} paierait donc ${formaterEuros(resultat.impotsIndividuels[index])} d'impôt.`,
+        `Avec ${formaterEuros(revenus[index])} de revenu imposable et ${partsTexte}, ${prenom} aurait dû payer ${formaterEuros(avant)} d'impôt en déclarant séparément${avantReductions}.`,
       );
     }
     const demiParts = situation.demiPartsPropres?.[index] ?? 0;
@@ -448,13 +490,23 @@ function detail(
         `Les parts retenues pour ${prenom} comptent ${formaterParts(demiParts / 2)} au titre d'une invalidité ou d'une carte d'ancien combattant. Les parts font baisser l'impôt, mais la loi limite cette baisse : c'est le plafonnement du quotient familial. Quand cette limite est atteinte, l'invalidité ou la carte d'ancien combattant donne droit à une réduction supplémentaire.`,
       );
     }
-    const outreMer = situation.conjoints[index].reductionLue ?? 0;
-    if (outreMer > 0) {
+    if (don > 0) {
       seulTexte.push(
-        `La réduction outre-mer de ${formaterEuros(outreMer)} attribuée à ${prenom} vient en déduction de cet impôt, dans sa limite.`,
+        reduction < resultat.reductionsDonsTheoriques[index]
+          ? `Les dons de ${formaterEuros(don)} donnent droit à une réduction, mais elle est limitée à l'impôt dû : ${prenom} ne paierait plus rien, et le reste de la réduction ne profite qu'au couple.`
+          : `Les dons de ${formaterEuros(don)} donnent droit à une réduction de ${formaterEuros(reduction)} (${(situation.conjoints[index].donDifficulte ?? 0) > 0 ? "75 % pour les dons aux personnes en difficulté jusqu'au plafond, 66 % pour le reste" : "66 % du don, dans la limite de 20 % du revenu imposable"}).${resteApres(apresDons, outreMer > 0)}`,
       );
     }
-    const nonReclame = resultat.impotsNonReclames[index];
+    if (outreMer > 0) {
+      const attribuee = `La réduction outre-mer attribuée à ${prenom} est de ${formaterEuros(outreMer)}.`;
+      seulTexte.push(
+        apresDons === 0
+          ? `${attribuee} Elle ne change rien ici, car il n'y a plus d'impôt à réduire.`
+          : outreMer >= apresDons
+            ? `${attribuee} Elle est limitée aux ${formaterEuros(apresDons)} d'impôt restants : ${prenom} ne paierait plus rien.`
+            : `${attribuee}${resteApres(apresDons - outreMer, false)}`,
+      );
+    }
     if (nonReclame > 0) {
       seulTexte.push(
         `Il resterait ${formaterEuros(nonReclame)} d'impôt à ${prenom}. L'administration ne réclame pas un impôt inférieur à ${formaterEuros(SEUIL_RECOUVREMENT)} : l'impôt retenu est donc de ${formaterEuros(0)}.`,

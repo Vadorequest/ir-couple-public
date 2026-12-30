@@ -31,7 +31,7 @@ export type EntreePrompt = {
 };
 
 export type ComparaisonOfficielle = {
-  comparaisons: { nom: string; adresse: string | null; manques: string[]; attendu: number }[];
+  comparaisons: { nom: string; adresse: string | null; manques: string[]; attendu: number; sansOutreMer?: number | null }[];
   nonTransmises: string[];
 };
 
@@ -155,15 +155,21 @@ export function promptVerification(entree: EntreePrompt): string {
   ].join("\n");
 }
 
+function phraseSansOutreMer(montant: number | null | undefined): string {
+  return typeof montant === "number"
+    ? ` Sans la réduction outre-mer, qui n'est pas transmise, il calcule ${formaterEuros(montant)} : c'est ce montant qu'il faut comparer au simulateur officiel.`
+    : "";
+}
+
 function partieSimulateur({ comparaisons, nonTransmises }: ComparaisonOfficielle): string[] {
   return [
     "## Simulateur officiel des impôts",
     "",
     "Chaque adresse ouvre directement le résultat du simulateur de l'administration fiscale. Elle contient les montants déclarés, avant la déduction de 10 % et les abattements, sans prénom ni nom. Si une page de maintenance s'affiche, il faut coller l'adresse dans un nouvel onglet ou réessayer plus tard.",
     "",
-    ...comparaisons.map(({ nom, adresse, manques, attendu }) =>
+    ...comparaisons.map(({ nom, adresse, manques, attendu, sansOutreMer }) =>
       adresse
-        ? `- ${nom} : l'outil calcule ${formaterEuros(attendu)} d'impôt sur le revenu net. Adresse : ${adresse}`
+        ? `- ${nom} : l'outil calcule ${formaterEuros(attendu)} d'impôt sur le revenu net.${phraseSansOutreMer(sansOutreMer)} Adresse : ${adresse}`
         : `- ${nom} : l'outil calcule ${formaterEuros(attendu)} d'impôt sur le revenu net. L'adresse n'a pas pu être préparée. ${manques.join(" ")} Cette information se saisit à l'étape « Comparer avec le Simulateur officiel des Impôts » de l'outil.`,
     ),
     "",

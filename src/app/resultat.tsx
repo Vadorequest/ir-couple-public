@@ -96,6 +96,7 @@ export function Repartition({
         <p className="text-2xl font-semibold leading-snug tracking-tight">{retenue.phrase}</p>
         <p className="mt-1 text-sm text-white/80">selon {retenue.nom}</p>
         {retenue.rappelAnterieurs.length > 0 ? <p className="mt-3 leading-6">{retenue.rappelAnterieurs.join(" ")}</p> : null}
+        {retenue.origineVersement ? <p className="mt-3 leading-6">{retenue.origineVersement}</p> : null}
       </section>
 
       <Encadre titre="Ce que la déclaration commune change">
