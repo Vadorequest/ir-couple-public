@@ -39,7 +39,7 @@ export default function Accueil() {
   return (
     <Page
       titre="Payez-vous plus que votre part de l'impôt ?"
-      chapeau="En couple, l'administration calcule un seul impôt. Elle ne vous dit pas qui devrait payer quoi et, souvent, la personne qui gagne le moins se retrouve à payer plus que sa part."
+      chapeau="Pour un couple marié ou pacsé, l'administration calcule un seul impôt, sans dire qui devrait payer quoi. Si vous le divisez en deux, la personne qui gagne le moins paie souvent plus que sa part."
     >
       <RelaisLien />
       <div className="flex flex-col items-start gap-3">
@@ -87,7 +87,7 @@ export default function Accueil() {
                   dixAns="Plus de trois ans et demi de son revenu imposable."
                 >
                   Avec deux méthodes sur trois, {TRES_DIFFERENTS.prenoms[1]} ne paie rien.{" "}
-                  Toutefois, la répartition au prorata des revenus lui laisse une part à payer alors que seule, elle n&apos;aurait pas été redevable de l&apos;impôt.
+                  Toutefois, la répartition au prorata des revenus lui laisse une part à payer alors qu&apos;en déclarant séparément, {TRES_DIFFERENTS.prenoms[1]} n&apos;aurait pas payé d&apos;impôt.
                 </CasDeFigure>
               ),
             },
@@ -103,7 +103,8 @@ export default function Accueil() {
                     </>
                   }
                 >
-                  Même dans ce cas de figure, simplement diviser en deux n&apos;est pas juste pour {SIMILAIRES.prenoms[0]}, qui paierait plus qu&apos;en déclarant séparément.
+                  Même avec des revenus proches, diviser en deux a un effet : {SIMILAIRES.prenoms[1]} paierait {formaterEuros(SIMILAIRES.ecarts[1])} de plus qu&apos;en
+                  déclarant séparément, et {SIMILAIRES.prenoms[0]} {formaterEuros(-SIMILAIRES.ecarts[0])} de moins.
                 </CasDeFigure>
               ),
             },
@@ -115,8 +116,10 @@ export default function Accueil() {
                   situation={
                     <>
                       <b>{VERSEMENT_LIBERATOIRE.prenoms[0]}</b> a {formaterEuros(VERSEMENT_LIBERATOIRE.revenus[0])} de revenu imposable.{" "}
-                      <b>{VERSEMENT_LIBERATOIRE.prenoms[1]}</b> a une micro-entreprise. <br />Après l&apos;abattement du régime micro, ses recettes représentent{" "}
-                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} de revenus, qui sont exonérés grâce à l&apos;option du versement libératoire dont il bénéficie car l&apos;impôt sur le revenu de cette activité est déjà payé chaque mois au prorata de ses recettes.
+                      <b>{VERSEMENT_LIBERATOIRE.prenoms[1]}</b> a une micro-entreprise, qui représente{" "}
+                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} de revenus après abattement. <br />
+                      {VERSEMENT_LIBERATOIRE.prenoms[1]} paie déjà l&apos;impôt sur cette activité chaque mois, avec ses cotisations : c&apos;est le
+                      versement libératoire.
                     </>
                   }
                   surcout
@@ -130,7 +133,7 @@ export default function Accueil() {
           ]}
         />
         <p className="text-lg leading-8 font-medium text-stone-900">
-          IR Couple vous aide à identifier la méthode de répartition la plus juste, pour votre situation.
+          IR Couple compare trois méthodes et vous donne de quoi choisir celle qui vous paraît la plus juste dans votre situation.
         </p>
       </section>
 
@@ -187,7 +190,7 @@ function CasDeFigure({
       {dixAns ? (
         <div className="flex flex-col gap-1 rounded-xl border border-orange-200 bg-orange-50 p-4">
           <p className="text-sm font-semibold text-stone-900">Le coût de la simplicité</p>
-          <p className="text-sm leading-6 text-stone-700">En dix ans, simplement diviser en deux coûte à {prenoms[1]}</p>
+          <p className="text-sm leading-6 text-stone-700">En dix ans, par rapport à une déclaration séparée, diviser en deux coûterait à {prenoms[1]}</p>
           <p className="text-4xl font-semibold tracking-tight tabular-nums text-orange-800">{formaterEuros(surDixAns)}</p>
           <p className="text-sm leading-6 text-stone-700">{dixAns}</p>
         </div>
