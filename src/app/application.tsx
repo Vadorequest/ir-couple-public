@@ -42,6 +42,8 @@ export default function Application() {
   const [simulations, setSimulations] = useState<Simulation[]>(depart.simulations);
   const [vue, setVue] = useState<Vue>(depart.vue);
   const [choisies, setChoisies] = useState<string[]>(depart.choisies);
+  /** Gardé ici, et pas dans la liste, pour la retrouver telle quelle en quittant une simulation. */
+  const [replies, setReplies] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
   /** Change quand un autre onglet a modifié la simulation ouverte : l'écran repart de ce qui est gardé. */
   const [revision, setRevision] = useState(0);
@@ -348,8 +350,23 @@ export default function Application() {
     );
   }
 
+  const replier = (cles: string[], repli: boolean) =>
+    setReplies((courants) => {
+      const suivants = new Set(courants);
+      for (const cle of cles) {
+        if (repli) {
+          suivants.add(cle);
+        } else {
+          suivants.delete(cle);
+        }
+      }
+      return suivants;
+    });
+
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8">
+    <div
+      className={`mx-auto flex w-full flex-col gap-5 px-4 py-8 ${vue.page !== "nouvelle" && simulations.length > 0 ? "max-w-7xl" : "max-w-3xl"}`}
+    >
       <header>
         <p className="text-sm font-medium text-accent">Impôt sur le revenu du couple</p>
         <h1 className="text-2xl font-semibold tracking-tight">Rééquilibrage</h1>
@@ -368,6 +385,8 @@ export default function Application() {
         <Accueil
           simulations={simulations}
           choisies={choisies}
+          replies={replies}
+          replier={replier}
           gestes={gestes}
           commencer={(mode) => commencer(mode)}
           preparer={(debut) => montrer({ page: "nouvelle", debut, retour: null })}

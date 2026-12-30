@@ -10,7 +10,7 @@ import { adresseDe } from "./adresse";
 import { AvertissementLien, copierLeLien, lienPossible, useFragment } from "./cadreLien";
 import { MethodesDeLAnnee, VueDEnsemble } from "./comparatif";
 import { ChoixDuMode, Introduction } from "./etapes";
-import { AvecConfirmation, Carte, Encadre, Jauge, Texte, Titre } from "./ui";
+import { AvecConfirmation, BoutonReplier, Carte, Encadre, Jauge, Texte, Titre } from "./ui";
 
 export type Mode = "documents" | "manuel";
 export type ACommencer = { prenoms: Paire<string>; annee: number };
@@ -25,15 +25,23 @@ export type GestesSimulation = {
   lienCopie: (simulation: Simulation) => void;
 };
 
+/** Les blocs que le couple a repliés, et de quoi en replier ou en déplier plusieurs. */
+export type Repliage = {
+  replies: ReadonlySet<string>;
+  replier: (cles: string[], repli: boolean) => void;
+};
+
 /** Toutes les simulations du navigateur, par couple et par année. */
 export function Accueil({
   simulations,
   choisies,
+  replies,
+  replier,
   gestes,
   commencer,
   preparer,
   toutSupprimer,
-}: {
+}: Repliage & {
   simulations: Simulation[];
   /** Versions que le couple compte à la place de la plus récente. */
   choisies: string[];
@@ -49,7 +57,15 @@ export function Accueil({
   return (
     <>
       {dossiers.map((dossier) => (
-        <DossierAccueil key={dossier.cle} dossier={dossier} choisies={choisies} gestes={gestes} preparer={preparer} />
+        <DossierAccueil
+          key={dossier.cle}
+          dossier={dossier}
+          choisies={choisies}
+          replies={replies}
+          replier={replier}
+          gestes={gestes}
+          preparer={preparer}
+        />
       ))}
       <Carte>
         <Titre>Commencer une nouvelle simulation</Titre>
@@ -96,9 +112,11 @@ export function NouvelleAnnee({
 function DossierAccueil({
   dossier,
   choisies,
+  replies,
+  replier,
   gestes,
   preparer,
-}: {
+}: Repliage & {
   dossier: Dossier;
   choisies: string[];
   gestes: GestesSimulation;
@@ -121,56 +139,82 @@ function DossierAccueil({
     }
     return vue.annees.some(({ simulation }) => simulation.id === id) ? "comptee" : "ecartee";
   };
+  const cleVue = `vue-${dossier.cle}`;
+  const repliables = prenoms ? dossier.simulations.filter(({ id }) => terminees.get(id)).map(({ id }) => id) : [];
+  const toutReplie = repliables.every((id) => replies.has(id));
   return (
-    <Carte>
-      <Titre>{dossier.titre}</Titre>
-      {prenoms && vue ? <VueDEnsemble prenoms={prenoms} vue={vue} /> : null}
-      {prenoms && prenomsIdentiques(prenoms) && anneesTerminees.size > 1 ? (
-        <Texte>
-          Vos deux prénoms sont identiques. L&apos;outil n&apos;additionne donc pas vos années, car il pourrait vous
-          confondre d&apos;une année à l&apos;autre.
-        </Texte>
+    <section className="flex flex-col gap-5">
+      <h2 className="text-2xl font-semibold tracking-tight text-stone-900">{dossier.titre}</h2>
+      {prenoms && vue ? (
+        <VueDEnsemble
+          prenoms={prenoms}
+          vue={vue}
+          ouverte={!replies.has(cleVue)}
+          basculer={() => replier([cleVue], !replies.has(cleVue))}
+        />
       ) : null}
-      {prenoms && !vue && !prenomsIdentiques(prenoms) && anneesCommencees > 1 ? (
-        <Texte>La vue d&apos;ensemble de vos années apparaîtra ici dès que deux années auront un résultat.</Texte>
-      ) : null}
-      {dossier.simulations.some(lienPossible) ? (
-        <div className="flex flex-col gap-1">
-          <p className="text-sm leading-6 text-stone-700">
-            Le lien de sauvegarde d&apos;une simulation permet de retrouver toutes ses réponses, même sur un autre appareil.
-          </p>
-          <AvertissementLien />
-        </div>
-      ) : null}
-      <ul className="flex flex-col gap-3">
-        {dossier.simulations.map((simulation) => (
-          <Ligne
-            key={simulation.id}
-            simulation={simulation}
-            prenoms={prenoms}
-            terminee={terminees.get(simulation.id) ?? null}
-            comptage={comptageDe(simulation)}
-            avecVue={vue !== null}
-            gestes={gestes}
-          />
-        ))}
-      </ul>
-      {prenoms && manquantes.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-stone-600">
-          Ajouter une année :
-          {manquantes.map((annee) => (
+      <Carte>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <Titre>Vos simulations, année par année</Titre>
+          {repliables.length > 1 ? (
             <button
-              key={annee}
               type="button"
-              onClick={() => preparer({ prenoms, annee })}
-              className="rounded-lg border border-dashed border-stone-300 px-3 py-1 text-stone-700 hover:border-accent hover:text-accent"
+              className="text-sm font-medium text-accent underline underline-offset-2"
+              onClick={() => replier(repliables, !toutReplie)}
             >
-              + {annee}
+              {toutReplie ? "Déplier toutes les années" : "Replier toutes les années"}
             </button>
-          ))}
+          ) : null}
         </div>
-      ) : null}
-    </Carte>
+        {prenoms && prenomsIdentiques(prenoms) && anneesTerminees.size > 1 ? (
+          <Texte>
+            Vos deux prénoms sont identiques. L&apos;outil n&apos;additionne donc pas vos années, car il pourrait vous
+            confondre d&apos;une année à l&apos;autre.
+          </Texte>
+        ) : null}
+        {prenoms && !vue && !prenomsIdentiques(prenoms) && anneesCommencees > 1 ? (
+          <Texte>La vue d&apos;ensemble de vos années apparaîtra dès que deux années auront un résultat.</Texte>
+        ) : null}
+        {dossier.simulations.some(lienPossible) ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-sm leading-6 text-stone-700">
+              Le lien de sauvegarde d&apos;une simulation permet de retrouver toutes ses réponses, même sur un autre appareil.
+            </p>
+            <AvertissementLien />
+          </div>
+        ) : null}
+        <ul className="flex flex-col gap-3">
+          {dossier.simulations.map((simulation) => (
+            <Ligne
+              key={simulation.id}
+              simulation={simulation}
+              prenoms={prenoms}
+              terminee={terminees.get(simulation.id) ?? null}
+              comptage={comptageDe(simulation)}
+              avecVue={vue !== null}
+              ouverte={!replies.has(simulation.id)}
+              basculer={() => replier([simulation.id], !replies.has(simulation.id))}
+              gestes={gestes}
+            />
+          ))}
+        </ul>
+        {prenoms && manquantes.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-stone-600">
+            Ajouter une année :
+            {manquantes.map((annee) => (
+              <button
+                key={annee}
+                type="button"
+                onClick={() => preparer({ prenoms, annee })}
+                className="rounded-lg border border-dashed border-stone-300 px-3 py-1 text-stone-700 hover:border-accent hover:text-accent"
+              >
+                + {annee}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </Carte>
+    </section>
   );
 }
 
@@ -182,6 +226,8 @@ function Ligne({
   terminee,
   comptage,
   avecVue,
+  ouverte,
+  basculer,
   gestes,
 }: {
   simulation: Simulation;
@@ -189,6 +235,9 @@ function Ligne({
   terminee: AnneeComptee | null;
   comptage: Comptage;
   avecVue: boolean;
+  /** Vrai si le tableau des méthodes est montré. */
+  ouverte: boolean;
+  basculer: () => void;
   gestes: GestesSimulation;
 }) {
   const [renommage, setRenommage] = useState(false);
@@ -232,7 +281,18 @@ function Ligne({
           {bilan.etat === "fini" ? "Ouvrir" : "Reprendre"}
         </a>
       </div>
-      {prenoms && terminee ? <MethodesDeLAnnee prenoms={prenoms} comptee={terminee} reperes={avecVue ? "bref" : "explique"} /> : null}
+      {prenoms && terminee ? (
+        <>
+          <BoutonReplier ouvert={ouverte} basculer={basculer} controle={`methodes-${simulation.id}`}>
+            Ce que donne chaque méthode en {terminee.annee}
+          </BoutonReplier>
+          <div id={`methodes-${simulation.id}`} hidden={!ouverte}>
+            <div className="flex flex-col gap-3">
+              <MethodesDeLAnnee prenoms={prenoms} comptee={terminee} reperes={avecVue ? "bref" : "explique"} />
+            </div>
+          </div>
+        </>
+      ) : null}
       {comptage === "comptee" ? (
         <p className="text-sm leading-6 text-accent">✓ Cette version compte dans la vue d&apos;ensemble.</p>
       ) : comptage === "ecartee" ? (

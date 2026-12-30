@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   enumererAnnees,
   phraseMoitie,
@@ -12,6 +12,7 @@ import type { Paire } from "@/parcours/saisie";
 import { formaterEuros } from "@/repartition/euros";
 import { METHODES, ORDRE } from "@/repartition/expliquer";
 import type { RepartitionRetenue } from "@/repartition/repartir";
+import { BoutonReplier } from "./ui";
 
 /** Une couleur par personne, la même partout sur la page. */
 const COULEURS: Paire<string> = ["#008a76", "#c4762a"];
@@ -59,15 +60,26 @@ function NoteAnterieurs() {
 }
 
 /** Le total des années terminées d'un couple. */
-export function VueDEnsemble({ prenoms, vue }: { prenoms: Paire<string>; vue: VueEnsemble }) {
+export function VueDEnsemble({
+  prenoms,
+  vue,
+  ouverte,
+  basculer,
+}: {
+  prenoms: Paire<string>;
+  vue: VueEnsemble;
+  ouverte: boolean;
+  basculer: () => void;
+}) {
+  const detail = useId();
   const { annees, nonComptees, sansBareme, choix, total } = vue;
   const de = (reserve: AnneeComptee["reserve"]) => annees.filter((annee) => annee.reserve === reserve).map(({ annee }) => annee);
   const fausses = de("fausse");
   const nonControlees = de("non-controlee");
   return (
-    <section className="flex flex-col gap-4 rounded-2xl bg-accent-soft/60 p-4">
+    <section className="flex flex-col gap-4 rounded-2xl border border-accent/30 bg-accent-soft/60 p-6 shadow-sm">
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold text-stone-900">Vue d&apos;ensemble de vos {annees.length} années</h3>
+        <h2 className="text-xl font-semibold tracking-tight text-stone-900">Vue d&apos;ensemble de vos {annees.length} années</h2>
         <p className="text-sm leading-6 text-stone-700">
           Le total compte les années terminées : {enumererAnnees(annees.map(({ annee }) => annee))}.
           {nonComptees.length === 1
@@ -91,31 +103,38 @@ export function VueDEnsemble({ prenoms, vue }: { prenoms: Paire<string>; vue: Vu
           Ce total compte {designer(nonControlees)}, dont la répartition n&apos;a pas pu être contrôlée.
         </p>
       ) : null}
-      <div className="rounded-xl border border-stone-200 bg-white p-3">
-        <Tableau
-          titre="Total selon la méthode de répartition de l'impôt"
-          prenoms={prenoms}
-          groupes={[
-            [
-              {
-                cle: "choix",
-                titre: "Vos choix",
-                precisions: annees.map(({ annee, methode }) => `${annee} : ${METHODES[methode].nom}`),
-                choisie: true,
-                ...choix,
-              },
-            ],
-            lignesMethodes(total, null, "La même méthode chaque année"),
-            lignesReperes(total, "explique"),
-          ]}
-        />
+      <BoutonReplier ouvert={ouverte} basculer={basculer} controle={detail}>
+        Le total selon chaque méthode
+      </BoutonReplier>
+      <div id={detail} hidden={!ouverte}>
+        <div className="flex flex-col gap-4">
+          <div className="rounded-xl border border-stone-200 bg-white p-3">
+            <Tableau
+              titre="Total selon la méthode de répartition de l'impôt"
+              prenoms={prenoms}
+              groupes={[
+                [
+                  {
+                    cle: "choix",
+                    titre: "Vos choix",
+                    precisions: annees.map(({ annee, methode }) => `${annee} : ${METHODES[methode].nom}`),
+                    choisie: true,
+                    ...choix,
+                  },
+                ],
+                lignesMethodes(total, null, "La même méthode chaque année"),
+                lignesReperes(total, "explique"),
+              ]}
+            />
+          </div>
+          <p className="text-sm leading-6 text-stone-700">{phraseMoitie(prenoms, total)}</p>
+          <p className="text-sm leading-6 text-stone-700">
+            Les parts d&apos;impôt ne comprennent ni les prélèvements sociaux, ni l&apos;impôt au taux forfaitaire sur vos
+            revenus de capitaux mobiliers. Les versements tiennent compte de tout ce que chacun a déjà payé ou reçu.
+          </p>
+          {annees.some(({ avecAnterieurs }) => avecAnterieurs) ? <NoteAnterieurs /> : null}
+        </div>
       </div>
-      <p className="text-sm leading-6 text-stone-700">{phraseMoitie(prenoms, total)}</p>
-      <p className="text-sm leading-6 text-stone-700">
-        Les parts d&apos;impôt ne comprennent ni les prélèvements sociaux, ni l&apos;impôt au taux forfaitaire sur vos
-        revenus de capitaux mobiliers. Les versements tiennent compte de tout ce que chacun a déjà payé ou reçu.
-      </p>
-      {annees.some(({ avecAnterieurs }) => avecAnterieurs) ? <NoteAnterieurs /> : null}
     </section>
   );
 }
@@ -170,15 +189,15 @@ function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<st
   const entete = "px-2 pb-2 align-bottom text-xs font-medium text-stone-600";
   return (
     <div className="flex flex-col gap-2">
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-sm lg:table-fixed">
         <caption className="sr-only">{titre}</caption>
         <thead>
           <tr>
-            <th scope="col" className={`${entete} text-left`}>
+            <th scope="col" className={`${entete} text-left lg:w-1/2`}>
               Méthode
             </th>
             {prenoms.map((prenom, index) => (
-              <th key={index} scope="col" className={`${entete} text-right`}>
+              <th key={index} scope="col" className={`${entete} text-right lg:w-32`}>
                 <span className="block whitespace-nowrap font-normal text-stone-500">Part d&apos;impôt</span>
                 <span className="inline-flex items-center gap-1.5 break-words text-stone-800">
                   <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: COULEURS[index] }} />
@@ -252,7 +271,7 @@ function Proportion({ prenoms, parts }: { prenoms: Paire<string>; parts: Paire<n
     <span
       aria-hidden="true"
       title={`${prenoms[0]} paierait ${premier} % de l'impôt, et ${prenoms[1]} ${100 - premier} %.`}
-      className="flex h-4 max-w-56 items-center gap-0.5"
+      className="flex h-4 max-w-56 items-center gap-0.5 lg:max-w-sm"
     >
       {parts.map((part, index) =>
         part > 0 ? (

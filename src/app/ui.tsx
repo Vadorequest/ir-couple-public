@@ -30,6 +30,39 @@ export function Jauge({ libelle, pourcentage }: { libelle: string; pourcentage: 
   );
 }
 
+/** Le bouton qui montre ou masque un bloc. L'écran garde l'état, pour le retrouver après être allé ailleurs. */
+export function BoutonReplier({
+  ouvert,
+  basculer,
+  controle,
+  children,
+}: {
+  ouvert: boolean;
+  basculer: () => void;
+  /** Identifiant du bloc montré ou masqué. */
+  controle: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={ouvert}
+      aria-controls={controle}
+      onClick={basculer}
+      className="inline-flex items-center gap-1.5 self-start text-left text-sm font-medium text-accent"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className={`h-4 w-4 shrink-0 fill-none stroke-current stroke-2 transition-transform ${ouvert ? "rotate-90" : ""}`}
+      >
+        <path d="M6 3l5 5-5 5" />
+      </svg>
+      <span className="underline underline-offset-2">{children}</span>
+    </button>
+  );
+}
+
 export function Carte({ children }: { children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
