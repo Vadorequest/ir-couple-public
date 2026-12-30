@@ -5,6 +5,7 @@ import {
   phraseEconomieChacun,
   phraseEconomieFoyer,
   phraseMoitie,
+  phrasesPartageBonus,
   phraseVersement,
   type AnneeComptee,
   type Comparaison,
@@ -49,7 +50,7 @@ export function MethodesDeLAnnee({
       <Tableau
         titre={`Ce que donne chaque méthode de répartition pour les revenus ${comptee.annee}`}
         prenoms={prenoms}
-        groupes={[lignesMethodes(comparaison, methode), lignesReperes(prenoms, comparaison, comparaison.methodes[methode], reperes)]}
+        groupes={[lignesMethodes(comparaison, methode, [], [`${comptee.partageBonus}.`]), lignesReperes(prenoms, comparaison, comparaison.methodes[methode], reperes)]}
       />
       {comptee.avecAnterieurs ? <NoteAnterieurs /> : null}
     </>
@@ -122,12 +123,16 @@ export function VueDEnsemble({
                   {
                     cle: "choix",
                     titre: "Vos choix",
-                    precisions: annees.map(({ annee, methode }) => `${annee} : ${METHODES[methode].nom}`),
+                    precisions: annees.map(({ annee, methode, partageBonus }) =>
+                      methode === "bonusPartage"
+                        ? `${annee} : ${METHODES[methode].nom}. ${partageBonus}.`
+                        : `${annee} : ${METHODES[methode].nom}`,
+                    ),
                     choisie: true,
                     ...choix,
                   },
                 ],
-                lignesMethodes(total, null, "La même méthode chaque année"),
+                lignesMethodes(total, null, ["La même méthode chaque année"], phrasesPartageBonus(annees)),
                 lignesReperes(prenoms, total, choix, "explique", annees.length),
               ]}
             />
@@ -161,11 +166,17 @@ function phraseTotal(prenoms: Paire<string>, { versement }: Montants): string {
   return `Avec les méthodes de répartition de l'impôt choisies, ${de} devrait verser ${formaterEuros(Math.abs(versement))} à ${vers} au total.`;
 }
 
-function lignesMethodes(comparaison: Comparaison, choisie: RepartitionRetenue | null, precision?: string): LigneAffichee[] {
+/** `partageBonus` dit qui profite de l'économie, sous le seul bonus partagé. */
+function lignesMethodes(
+  comparaison: Comparaison,
+  choisie: RepartitionRetenue | null,
+  precisions: string[],
+  partageBonus: string[],
+): LigneAffichee[] {
   return ORDRE.map((id) => ({
     cle: id,
     titre: METHODES[id].titre,
-    precisions: precision ? [precision] : undefined,
+    precisions: id === "bonusPartage" ? [...precisions, ...partageBonus] : precisions,
     choisie: id === choisie,
     ...comparaison.methodes[id],
   }));

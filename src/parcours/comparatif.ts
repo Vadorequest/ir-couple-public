@@ -1,5 +1,5 @@
 import { formaterEuros } from "@/repartition/euros";
-import { ORDRE } from "@/repartition/expliquer";
+import { ORDRE, textesPartageBonus } from "@/repartition/expliquer";
 import { partDuSoldeDe, repartir, versementSigne, type RepartitionRetenue, type Resultat, type Situation } from "@/repartition/repartir";
 import { bilanDe, type Bilan } from "./bilan";
 import { situationDe } from "./parcours";
@@ -22,6 +22,8 @@ export type AnneeComptee = {
   methode: RepartitionRetenue;
   reserve: Extract<Bilan, { etat: "fini" }>["reserve"];
   avecAnterieurs: boolean;
+  /** Qui profite de l'économie avec le bonus partagé. Une phrase, sans son point. */
+  partageBonus: string;
   comparaison: Comparaison;
 };
 
@@ -45,7 +47,7 @@ export function anneeCompteeDe(simulation: Simulation, prenoms: Paire<string> | 
   }
   // Le déclarant 1 peut changer d'une année à l'autre : les montants suivent le prénom.
   const inverse = prenoms !== null && comparable(saisie.prenoms[0]) !== comparable(prenoms[0]);
-  const ranger = ([un, deux]: Paire<number>): Paire<number> => (inverse ? [deux, un] : [un, deux]);
+  const ranger = <T>([un, deux]: Paire<T>): Paire<T> => (inverse ? [deux, un] : [un, deux]);
   const montantsDe = (methode: RepartitionRetenue): Montants => {
     const resultat = repartir(situationDe(saisie, methode));
     const signe = versementSigne(resultat.reequilibrage);
@@ -57,12 +59,24 @@ export function anneeCompteeDe(simulation: Simulation, prenoms: Paire<string> | 
     methode: saisie.methode,
     reserve: bilan.reserve,
     avecAnterieurs: saisie.reequilibragesAnterieurs.some((montant) => montant > 0),
+    partageBonus: partageBonusDe(prenoms ? ranger(prenoms) : saisie.prenoms, bilan.resultat),
     comparaison: {
       methodes: parMethode(montantsDe),
       moitie: ranger(partsMoitieMoitie(situationDe(saisie), bilan.resultat)),
       horsCouple: ranger(bilan.resultat.impotsIndividuels),
     },
   };
+}
+
+/** Le choix du couple s'il en avait un à faire ; sinon l'économie, quand il y en a une, se partage d'elle-même en deux. */
+function partageBonusDe(prenoms: Paire<string>, { partageBonus, impotsIndividuels, impotBareme }: Resultat): string {
+  if (partageBonus) {
+    const { options } = textesPartageBonus(prenoms, impotsIndividuels, partageBonus);
+    return options.find(({ id }) => id === partageBonus.choix)!.titre.replace(/\.$/, "");
+  }
+  return impotsIndividuels[0] + impotsIndividuels[1] > impotBareme
+    ? "L'économie est partagée en deux"
+    : "Il n'y a pas d'économie à partager";
 }
 
 /**
@@ -189,6 +203,14 @@ export function phraseEconomieChacun(prenoms: Paire<string>, { chacun }: Economi
       ? "Avec les méthodes de répartition de l'impôt choisies"
       : "Avec la méthode de répartition de l'impôt choisie";
   return `${debut}, ${effet(0)}. ${effet(1)}.`;
+}
+
+/** « L'économie est partagée en deux en 2025 et 2024. » : une phrase par façon de partager. */
+export function phrasesPartageBonus(annees: readonly Pick<AnneeComptee, "annee" | "partageBonus">[]): string[] {
+  return [...new Set(annees.map(({ partageBonus }) => partageBonus))].map((partage) => {
+    const concernees = annees.filter(({ partageBonus }) => partageBonus === partage).map(({ annee }) => annee);
+    return `${partage} en ${enumererAnnees(concernees)}.`;
+  });
 }
 
 /** Ce que couper en deux le reste de l'impôt change pour chacun, par rapport à l'impôt hors couple. */

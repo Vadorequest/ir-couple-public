@@ -266,7 +266,10 @@ function Ligne({
             {bilan.etat === "fini" ? bilan.phrase : phraseEnCours(bilan.avancement)}
           </span>
           {bilan.etat === "fini" ? (
-            <span className="text-sm text-stone-600">selon {METHODES[simulation.saisie.methode].nom}</span>
+            <span className="text-sm text-stone-600">
+              selon {METHODES[simulation.saisie.methode].nom}
+              {terminee?.methode === "bonusPartage" ? `. ${terminee.partageBonus}.` : null}
+            </span>
           ) : (
             <Jauge libelle="Avancement" pourcentage={bilan.avancement} />
           )}
