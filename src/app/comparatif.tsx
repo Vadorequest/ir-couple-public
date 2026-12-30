@@ -1,6 +1,9 @@
 import { useId, type ReactNode } from "react";
 import {
+  economieDe,
   enumererAnnees,
+  phraseEconomieChacun,
+  phraseEconomieFoyer,
   phraseMoitie,
   phraseVersement,
   type AnneeComptee,
@@ -24,6 +27,8 @@ type LigneAffichee = {
   parts: Paire<number>;
   /** Absent pour un repère, qui n'est pas une méthode à choisir. */
   versement?: number;
+  /** À la place du versement : une phrase mise en avant, puis son détail. */
+  commentaire?: { principal: string; detail: string };
   /** Rangée mise en avant : la méthode choisie, ou le total des choix. */
   choisie?: boolean;
 };
@@ -44,7 +49,7 @@ export function MethodesDeLAnnee({
       <Tableau
         titre={`Ce que donne chaque méthode de répartition pour les revenus ${comptee.annee}`}
         prenoms={prenoms}
-        groupes={[lignesMethodes(comparaison, methode), lignesReperes(comparaison, reperes)]}
+        groupes={[lignesMethodes(comparaison, methode), lignesReperes(prenoms, comparaison, comparaison.methodes[methode], reperes)]}
       />
       {comptee.avecAnterieurs ? <NoteAnterieurs /> : null}
     </>
@@ -123,7 +128,7 @@ export function VueDEnsemble({
                   },
                 ],
                 lignesMethodes(total, null, "La même méthode chaque année"),
-                lignesReperes(total, "explique"),
+                lignesReperes(prenoms, total, choix, "explique", annees.length),
               ]}
             />
           </div>
@@ -167,7 +172,15 @@ function lignesMethodes(comparaison: Comparaison, choisie: RepartitionRetenue | 
 }
 
 /** Les repères sont expliqués une fois, dans la vue d'ensemble ou, sans elle, sous chaque année. */
-function lignesReperes({ moitie, horsCouple }: Comparaison, ton: "bref" | "explique"): LigneAffichee[] {
+function lignesReperes(
+  prenoms: Paire<string>,
+  comparaison: Comparaison,
+  choix: Montants,
+  ton: "bref" | "explique",
+  nombreAnnees = 1,
+): LigneAffichee[] {
+  const { moitie, horsCouple } = comparaison;
+  const economie = economieDe(comparaison, choix);
   return [
     {
       cle: "moitie",
@@ -180,6 +193,10 @@ function lignesReperes({ moitie, horsCouple }: Comparaison, ton: "bref" | "expli
       titre: "En déclarant séparément",
       precisions: [ton === "bref" ? "Pour comparaison" : "C'est l'impôt que chacun aurait payé hors couple. Il est montré pour comparaison."],
       parts: horsCouple,
+      commentaire: {
+        principal: phraseEconomieFoyer(economie, nombreAnnees),
+        detail: phraseEconomieChacun(prenoms, economie, nombreAnnees),
+      },
     },
   ];
 }
@@ -226,8 +243,15 @@ function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<st
 }
 
 function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<string> }) {
-  const { titre, precisions = [], parts, versement, choisie } = ligne;
-  const texteVersement: ReactNode = versement === undefined ? null : insecable(phraseVersement(prenoms, versement));
+  const { titre, precisions = [], parts, versement, commentaire, choisie } = ligne;
+  const texteVersement: ReactNode = commentaire ? (
+    <>
+      <span className="block font-semibold text-accent">{insecable(commentaire.principal)}</span>
+      <span className="block">{insecable(commentaire.detail)}</span>
+    </>
+  ) : versement === undefined ? null : (
+    insecable(phraseVersement(prenoms, versement))
+  );
   const montant = `px-2 py-2 text-right align-top tabular-nums whitespace-nowrap ${choisie ? "font-semibold text-stone-900" : "text-stone-700"}`;
   return (
     <tr className={choisie ? "bg-accent-soft" : undefined}>

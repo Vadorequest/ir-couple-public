@@ -118,6 +118,15 @@ export function vueEnsembleDe(dossier: Dossier, choisies: readonly string[]): Vu
   };
 }
 
+/** Ce que déclarer ensemble fait gagner par rapport à l'impôt hors couple ; négatif si cela coûte plus cher. */
+export type Economie = { foyer: number; chacun: Paire<number> };
+
+/** `parts` : les parts d'impôt selon la méthode choisie, ou leur total sur plusieurs années. */
+export function economieDe({ horsCouple }: Comparaison, { parts }: Montants): Economie {
+  const chacun: Paire<number> = [horsCouple[0] - parts[0], horsCouple[1] - parts[1]];
+  return { foyer: chacun[0] + chacun[1], chacun };
+}
+
 export function prenomsIdentiques([un, deux]: Paire<string>): boolean {
   return comparable(un) === comparable(deux);
 }
@@ -146,6 +155,35 @@ export function phraseVersement(prenoms: Paire<string>, versement: number): stri
   }
   const [de, vers] = versement > 0 ? prenoms : [prenoms[1], prenoms[0]];
   return `${de} verserait ${formaterEuros(Math.abs(versement))} à ${vers}`;
+}
+
+/** « Déclarer ensemble vous fait économiser 640 € à vous deux. » */
+export function phraseEconomieFoyer({ foyer }: Economie, nombreAnnees = 1): string {
+  const montant = formaterEuros(Math.abs(foyer));
+  const effet =
+    foyer > 0
+      ? `vous fait économiser ${montant} à vous deux`
+      : foyer < 0
+        ? `vous coûte ${montant} de plus à vous deux`
+        : "ne change pas votre impôt à vous deux";
+  return nombreAnnees > 1 ? `Sur ces ${nombreAnnees} années, déclarer ensemble ${effet}.` : `Déclarer ensemble ${effet}.`;
+}
+
+/** La même économie pour chacun, qui dépend des méthodes choisies. */
+export function phraseEconomieChacun(prenoms: Paire<string>, { chacun }: Economie, nombreAnnees = 1): string {
+  const effet = (index: 0 | 1) => {
+    const gain = chacun[index];
+    return gain > 0
+      ? `${prenoms[index]} économiserait ${formaterEuros(gain)}`
+      : gain < 0
+        ? `${prenoms[index]} paierait ${formaterEuros(-gain)} de plus qu'en déclarant séparément`
+        : `${prenoms[index]} paierait autant qu'en déclarant séparément`;
+  };
+  const debut =
+    nombreAnnees > 1
+      ? "Avec les méthodes de répartition de l'impôt choisies"
+      : "Avec la méthode de répartition de l'impôt choisie";
+  return `${debut}, ${effet(0)}. ${effet(1)}.`;
 }
 
 /** Ce que couper en deux le reste de l'impôt change pour chacun, par rapport à l'impôt hors couple. */
