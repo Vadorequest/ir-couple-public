@@ -126,9 +126,11 @@ export async function conserverImagesDuDepot(
   const copie = octets.slice();
   await conserverImages(
     magasin,
-    [...depot.saisie.lues, ...depot.saisie.capitauxMobiliersPostes.flatMap((poste) => poste.lu ?? [])].filter(
-      (valeur) => valeur.origine === origine,
-    ),
+    [
+      ...depot.saisie.lues,
+      ...depot.saisie.capitauxMobiliersPostes.flatMap((poste) => poste.lu ?? []),
+      ...depot.saisie.postes.flatMap((poste) => poste.revenu?.source ?? []),
+    ].filter((valeur) => valeur.origine === origine),
     (zone) => rendre(copie, zone),
   );
 }

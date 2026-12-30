@@ -104,6 +104,9 @@ function sansIdentite(saisie: Saisie): Saisie {
     capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map((poste) =>
       poste.lu ? { ...poste, lu: sansZone(poste.lu) } : poste,
     ),
+    postes: saisie.postes.map((poste) =>
+      poste.revenu ? { ...poste, revenu: { ...poste.revenu, source: sansZone(poste.revenu.source) } } : poste,
+    ),
     lus: Object.fromEntries(Object.entries(saisie.lus).map(([champ, valeur]) => [champ, sansZone(valeur)])),
   };
 }
@@ -224,6 +227,7 @@ const lignes = liste(
     debitBanque: facultatif(parmi("autre", "joint", 0, 1)),
     lu: facultatif(valeurLue),
     caseFiscale: facultatif(texte),
+    revenu: facultatif(objet({ source: valeurLue, taux: ouNul(nombre), calcule: nombre })),
   }),
 );
 

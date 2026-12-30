@@ -92,7 +92,7 @@ type MontantCommun = {
   casesDeclaration?: readonly [string, string];
   textes: Textes;
   /** Précisions utiles que les documents ne donnent pas, affichées en bleu. */
-  infos?: readonly string[];
+  infos?: Textes;
   label: string;
   caseFiscale?: string;
   aide: Aides;
@@ -412,6 +412,118 @@ export function phraseSoldeSociauxNul(saisie: Saisie): string | null {
   return `L'administration calcule ${formaterEuros(saisie.sociaux)} de prélèvements sociaux. ${ecart} ${deuxCk} Le solde de ces prélèvements est de ${formaterEuros(0)}. L'administration ne les demande pas. Ils ne changent pas ce que l'un devrait verser à l'autre, et vous n'avez pas à les répartir.`;
 }
 
+/** Cases de la déclaration qui donnent, par déclarant, les revenus d'activité indépendante soumis à ces prélèvements. */
+export const CASES_REVENUS_SOCIAUX = ["5HY", "5IY"] as const;
+export const LIBELLES_REVENUS_SOCIAUX = [
+  "Revenus soumis aux prélèvements sociaux, conjoint 1",
+  "Revenus soumis aux prélèvements sociaux, conjoint 2",
+] as const;
+
+/** Vrai pour la ligne « Revenus professions non salariées » de l'avis, ou pour une ligne des cases 5HY et 5IY. */
+export function estActiviteIndependante(poste: PosteSocial): boolean {
+  return (
+    CASES_REVENUS_SOCIAUX.some((nom) => nom === poste.caseFiscale) ||
+    /professions? non salariée/i.test(poste.revenu?.source.bloc ?? "")
+  );
+}
+
+/** Vrai si le montant et le déclarant de cette ligne sont encore ceux des documents. */
+function declarantRepris(poste: PosteSocial): boolean {
+  const declarant = CASES_REVENUS_SOCIAUX.findIndex((nom) => nom === poste.caseFiscale);
+  return declarant >= 0 && poste.pour === declarant && poste.montant === String(poste.revenu?.calcule);
+}
+
+/** Dit d'où viennent les lignes de prélèvements sociaux, et quel déclarant reste à indiquer. */
+function noticesSociaux(saisie: Saisie): NoticeEtape[] {
+  const lignes = saisie.postes.filter((poste) => poste.revenu !== undefined);
+  if (lignes.length === 0 || saisie.sociaux === 0 || sociauxNonDemandes(saisie)) {
+    return [];
+  }
+  const plusieurs = lignes.length > 1;
+  const cases = [...new Set(lignes.filter(declarantRepris).map((poste) => poste.caseFiscale))];
+  const complet = lignes.length === saisie.postes.length && lignes.every(declarantRepris);
+  const origine = plusieurs
+    ? `✓ Ces ${lignes.length} lignes ont été extraites de la rubrique « Prélèvements sociaux » de votre avis.`
+    : "✓ Cette ligne a été extraite de la rubrique « Prélèvements sociaux » de votre avis.";
+  const declarant =
+    cases.length > 0
+      ? ` Pour les revenus d'une activité indépendante, le déclarant vient de votre déclaration des revenus (${cases.length > 1 ? "cases" : "case"} ${cases.join(" et ")}).`
+      : "";
+  const suite = complet && detailIntact(saisie) ? " Vous n'avez rien à choisir : vérifiez, puis continuez." : "";
+  const notices: NoticeEtape[] = [{ ton: "ok", texte: `${origine}${declarant}${suite}` }];
+
+  const sansDeclarant = lignes.filter((poste) => poste.pour === null);
+  const independante = sansDeclarant.find(estActiviteIndependante);
+  if (independante?.revenu) {
+    const declares = LIBELLES_REVENUS_SOCIAUX.reduce(
+      (somme, libelle) => somme + (saisie.lues.find((valeur) => valeur.libelle === libelle)?.valeur ?? 0),
+      0,
+    );
+    const base = independante.revenu.source.valeur;
+    notices.push({
+      ton: "attention",
+      texte:
+        declares > 0 && declares !== base
+          ? `Votre déclaration des revenus indique ${formaterEuros(declares)} de revenus d'activité indépendante soumis aux prélèvements sociaux (cases 5HY et 5IY), alors que votre avis en compte ${formaterEuros(base)}. Le déclarant n'a donc pas été repris. Indiquez à qui revient cette ligne.`
+          : "Votre avis ne précise pas à quel déclarant appartiennent les revenus d'activité indépendante. En général, votre déclaration des revenus l'indique : case 5HY pour le déclarant 1, case 5IY pour le déclarant 2.",
+    });
+  }
+  if (sansDeclarant.some((poste) => !estActiviteIndependante(poste))) {
+    notices.push({
+      ton: "attention",
+      texte:
+        "Pour les intérêts, les dividendes, les loyers ou les plus-values, votre avis ne précise pas à qui ils appartiennent. Indiquez-le pour chaque ligne concernée.",
+    });
+  }
+  return notices;
+}
+
+/** Vrai si les lignes sont encore celles des documents : le texte peut alors citer leurs montants. */
+function detailIntact(saisie: Saisie): boolean {
+  return (
+    saisie.postes.length > 0 &&
+    saisie.postes.every((poste) => poste.revenu && poste.montant === String(poste.revenu.calcule)) &&
+    saisie.postes.reduce((somme, poste) => somme + (poste.revenu?.calcule ?? 0), 0) === saisie.sociaux
+  );
+}
+
+/** Dit, avec les montants du foyer, ce que sont ces prélèvements et de quel revenu ils viennent. */
+function textesSociauxDetailles(saisie: Saisie): string[] {
+  const intro = `Votre avis compte ${formaterEuros(saisie.sociaux)} de prélèvements sociaux, qui s'ajoutent à votre impôt sur le revenu. Ce sont la CSG, la CRDS et le prélèvement de solidarité, que l'administration calcule sur certains revenus.`;
+  const [seul, ...autres] = saisie.postes;
+  if (autres.length > 0 || !seul?.revenu) {
+    return [
+      intro,
+      `Ils viennent de ${saisie.postes.length} revenus. Chaque ligne ci-dessous indique le revenu concerné et le calcul. Chacun doit les prélèvements sociaux de ses propres revenus.`,
+    ];
+  }
+  const { source, taux } = seul.revenu;
+  const revenu = formaterEuros(source.valeur);
+  const calcul =
+    taux === null
+      ? ""
+      : ` L'administration en prélève ${taux.toLocaleString("fr-FR")} %, soit ${formaterEuros(saisie.sociaux)}.`;
+  const nature = estActiviteIndependante(seul)
+    ? `${revenu} de revenus d'une activité indépendante`
+    : `${revenu} sur la ligne « ${source.bloc} » de votre avis`;
+  if (!declarantRepris(seul) || (seul.pour !== 0 && seul.pour !== 1)) {
+    return [intro, `Ils viennent d'un seul revenu : ${nature}.${calcul} La personne qui a perçu ce revenu les doit.`];
+  }
+  const prenom = saisie.prenoms[seul.pour].trim() || `Le déclarant ${seul.pour + 1}`;
+  const memeQueRevenus =
+    saisie.bnc[seul.pour] === source.valeur
+      ? " C'est le même montant que ses bénéfices non commerciaux nets, à l'étape Revenus."
+      : "";
+  return [
+    intro,
+    `Ils viennent d'un seul revenu : ${nature}.${calcul}`,
+    `${prenom} a perçu ce revenu, d'après la case ${seul.caseFiscale} de votre déclaration, et doit donc ces ${formaterEuros(saisie.sociaux)}.${memeQueRevenus}`,
+  ];
+}
+
+const TEXTE_SOCIAUX =
+  "Les prélèvements sociaux (CSG, CRDS, prélèvement de solidarité) portent sur les revenus de l'épargne et du patrimoine : intérêts, dividendes, loyers, plus-values. Ils portent aussi sur les revenus d'une activité indépendante qui n'ont pas supporté de cotisations sociales. Ils sont dus par la personne qui a perçu ces revenus.";
+
 const sociaux: DefinitionMontant = {
   forme: "lignes",
   cleTotal: "sociaux",
@@ -430,13 +542,26 @@ const sociaux: DefinitionMontant = {
     if (phrase) {
       return [phrase];
     }
-    return [
-      "Les prélèvements sociaux (CSG, CRDS, prélèvement de solidarité) portent sur les revenus de l'épargne et du patrimoine : intérêts, dividendes, loyers. Ils sont dus par la personne qui a perçu ces revenus. Votre avis n'indique pas à qui ils appartiennent : ajoutez une ligne par revenu concerné et indiquez à qui elle revient.",
-    ];
+    if (detailIntact(saisie)) {
+      return textesSociauxDetailles(saisie);
+    }
+    return saisie.postes.some((poste) => poste.revenu !== undefined)
+      ? [TEXTE_SOCIAUX]
+      : [
+          TEXTE_SOCIAUX,
+          "Votre avis d'imposition donne la nature de ces revenus, mais pas à qui ils appartiennent. Ajoutez une ligne par revenu concerné et indiquez à qui elle revient. Pour une activité indépendante, votre déclaration des revenus l'indique : case 5HY pour le déclarant 1, case 5IY pour le déclarant 2.",
+        ];
   },
+  infos: (saisie) =>
+    !sociauxNonDemandes(saisie) && saisie.sociaux > 0 && saisie.postes.some(declarantRepris)
+      ? [
+          "Une activité indépendante paie en général ses cotisations et contributions sociales à l'Urssaf ou à la MSA. Les cases 5HY et 5IY sont réservées aux revenus qui ne les ont pas supportées : l'administration calcule alors elle-même ces prélèvements. Si ce revenu a déjà été soumis à ces cotisations, vérifiez votre déclaration, car il n'avait pas à figurer dans ces cases.",
+        ]
+      : [],
+  notices: noticesSociaux,
   label: "Total des prélèvements sociaux",
   aide: [
-    "Sur votre avis, ligne « Total des prélèvements sociaux nets ». Le détail des revenus concernés (intérêts, dividendes, loyers) figure juste au-dessus. Laissez 0 si vous n'en avez pas.",
+    "Sur votre avis, ligne « Total des prélèvements sociaux nets ». Le détail des revenus concernés (épargne, loyers, plus-values, activité indépendante) figure juste au-dessus. Laissez 0 si vous n'en avez pas.",
   ],
 };
 
@@ -820,6 +945,10 @@ export function textesDe(montant: DefinitionMontant, saisie: Saisie): readonly s
   return typeof montant.textes === "function" ? montant.textes(saisie) : montant.textes;
 }
 
+export function infosDe(montant: DefinitionMontant, saisie: Saisie): readonly string[] {
+  return typeof montant.infos === "function" ? montant.infos(saisie) : (montant.infos ?? []);
+}
+
 export function aidesDe(montant: DefinitionMontant, saisie: Saisie, lue: LecteurValeur): readonly string[] {
   return typeof montant.aide === "function" ? montant.aide(saisie, lue) : montant.aide;
 }
@@ -829,6 +958,10 @@ const ATTRIBUE: Paire<string> = ["attribué par l'utilisateur", "attribué par l
 export function provenanceMontant(saisie: Saisie, montant: DefinitionMontant): Paire<string> {
   if (detailRepris(saisie, montant)) {
     return ["lu sur la déclaration des revenus", "lu sur la déclaration des revenus"];
+  }
+  if (montant.cleTotal === "sociaux" && saisie.postes.length > 0 && saisie.postes.every(declarantRepris)) {
+    const provenance = "calculé d'après l'avis, déclarant lu sur la déclaration des revenus";
+    return [provenance, provenance];
   }
   return ATTRIBUE;
 }

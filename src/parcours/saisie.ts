@@ -1,6 +1,21 @@
-import type { AvisLu, ModeleDocument, PersonneRelevee, VersementLu, ZoneSource } from "@/repartition/lireDocument";
+import {
+  partagerArrondi,
+  type AvisLu,
+  type ModeleDocument,
+  type PersonneRelevee,
+  type RevenuSocialLu,
+  type VersementLu,
+  type ZoneSource,
+} from "@/repartition/lireDocument";
 import type { ChoixPartageBonus, ChoixSurcout, EnfantsACharge, RepartitionRetenue } from "@/repartition/repartir";
-import { MONTANTS, montantsLus, poserParts } from "./catalogue";
+import {
+  CASES_REVENUS_SOCIAUX,
+  LIBELLES_REVENUS_SOCIAUX,
+  MONTANTS,
+  estActiviteIndependante,
+  montantsLus,
+  poserParts,
+} from "./catalogue";
 
 export type Paire<T> = [T, T];
 export type Index = 0 | 1;
@@ -66,6 +81,8 @@ export type PosteSocial = {
   /** La ligne de la déclaration d'où vient ce montant, et sa case. Absentes : la ligne est écrite par le couple. */
   lu?: ValeurLue;
   caseFiscale?: string;
+  /** Le revenu, lu sur un document, qui produit ce prélèvement social. `calcule` est le montant proposé au départ. */
+  revenu?: { source: ValeurLue; taux: number | null; calcule: number };
 };
 
 /** Champs dont la valeur peut venir d'un document, et donc être comparée à la valeur lue. */
@@ -297,6 +314,57 @@ function capitauxDeclares(saisie: Saisie, versements: VersementLu[]): Partial<Sa
   };
 }
 
+/** Une ligne par revenu du tableau de l'avis. Le déclarant reste à indiquer : l'avis ne le donne pas. */
+function sociauxDetailles(revenus: RevenuSocialLu[]): Partial<Saisie> {
+  if (revenus.length === 0) {
+    return {};
+  }
+  return {
+    postes: revenus.map(({ nature, prelevement, taux, ...source }) => ({
+      ...nouveauPoste(String(prelevement)),
+      libelle: nature,
+      revenu: { source: { ...source, origine: "avis" as const }, taux, calcule: prelevement },
+    })),
+  };
+}
+
+/**
+ * Les cases 5HY et 5IY disent à quel déclarant appartiennent les revenus d'activité indépendante de l'avis.
+ * Rien n'est attribué si leur somme ne fait pas la ligne de l'avis, ou si le couple a déjà complété cette ligne.
+ */
+function sociauxDeclares(saisie: Saisie, declaration: AvisLu): Partial<Saisie> {
+  const sources = LIBELLES_REVENUS_SOCIAUX.map((libelle) => valeurDe(declaration, libelle));
+  const bases = sources.map((source) => source?.valeur ?? 0);
+  return {
+    postes: saisie.postes.flatMap((poste) => {
+      const { revenu } = poste;
+      const intact = revenu && poste.pour === null && poste.montant === String(revenu.calcule);
+      if (!intact || !estActiviteIndependante(poste) || bases[0] + bases[1] !== revenu.source.valeur) {
+        return [poste];
+      }
+      const montants = partagerArrondi(revenu.calcule, bases);
+      return ([0, 1] as const).flatMap((index) => {
+        const source = sources[index];
+        return source && source.valeur > 0
+          ? [
+              {
+                ...nouveauPoste(String(montants[index])),
+                libelle: poste.libelle,
+                pour: index,
+                caseFiscale: CASES_REVENUS_SOCIAUX[index],
+                revenu: {
+                  source: { ...source, origine: "declaration" as const },
+                  taux: revenu.taux,
+                  calcule: montants[index],
+                },
+              },
+            ]
+          : [];
+      });
+    }),
+  };
+}
+
 export type Depot = { saisie: Saisie } | { erreur: string };
 
 /**
@@ -384,6 +452,7 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
       versementLiberatoire: [0, 0],
       sansVersementLiberatoire: [false, false],
       ...montants,
+      ...sociauxDetailles(avis.revenusSociaux ?? []),
       soldeSociaux: valeurDe(avis, "Solde des prélèvements sociaux")?.valeur ?? null,
       donDifficulteReleveParts: null,
       choixSurcout: "methode",
@@ -452,6 +521,7 @@ export function deposerDeclaration(saisie: Saisie, declaration: AvisLu, nom: str
       ) as Paire<string>,
       ...Object.assign({}, ...repris),
       ...capitauxDeclares(saisie, declaration.versements ?? []),
+      ...sociauxDeclares(saisie, declaration),
       versementsDeclares: (declaration.versements ?? []).reduce((total, versement) => total + versement.valeur, 0),
     },
   };

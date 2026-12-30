@@ -287,6 +287,10 @@ export function postesDe(
   total: number,
 ): { parDeclarant: Paire<number>; somme: number; valide: boolean } {
   const parDeclarant: Paire<number> = [0, 0];
+  // Un total ramené à 0 ne laisse rien à répartir : les lignes, masquées, ne doivent ni bloquer ni compter.
+  if (total === 0) {
+    return { parDeclarant, somme: 0, valide: true };
+  }
   let somme = 0;
   let valide = true;
   for (const poste of postes) {

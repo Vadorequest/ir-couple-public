@@ -56,8 +56,16 @@ export type PersonneRelevee = {
 /** Un revenu de capitaux mobiliers versé par un organisme, tel que la déclaration le détaille. */
 export type VersementLu = ZoneSource & { caseFiscale: string; organisme: string };
 
+/**
+ * Une ligne du tableau « Détail des revenus » des prélèvements sociaux de l'avis. `valeur` est le revenu imprimé,
+ * `prelevement` ce qu'il produit : l'avis ne l'imprime que pour le total.
+ */
+export type RevenuSocialLu = ZoneSource & { nature: string; prelevement: number; taux: number | null };
+
 export type AvisLu = {
   valeurs: ZoneSource[];
+  /** Les revenus soumis aux prélèvements sociaux, seulement si leur calcul redonne le total de l'avis. */
+  revenusSociaux?: RevenuSocialLu[];
   /** Le détail par organisme de la déclaration. Elle ne dit pas à quel déclarant appartient chaque ligne. */
   versements?: VersementLu[];
   personnes: PersonneRelevee[];
@@ -356,6 +364,8 @@ const LIBELLE_DE_CASE: Record<string, string> = {
   "1BP": "Autres revenus imposables, conjoint 2",
   "5HQ": "BNC déclarés, conjoint 1",
   "5IQ": "BNC déclarés, conjoint 2",
+  "5HY": "Revenus soumis aux prélèvements sociaux, conjoint 1",
+  "5IY": "Revenus soumis aux prélèvements sociaux, conjoint 2",
   "6NS": "Épargne retraite, conjoint 1",
   "6NT": "Épargne retraite, conjoint 2",
   "6DE": "CSG déductible",
@@ -463,6 +473,95 @@ function colonneDe(x: number, colonnes: Colonnes): Colonne {
   )[0];
 }
 
+/** Partage un montant entier en proportion de `poids`. L'euro d'arrondi va au plus gros poids. */
+export function partagerArrondi(total: number, poids: readonly number[]): number[] {
+  const somme = poids.reduce((cumul, un) => cumul + un, 0);
+  if (somme <= 0) {
+    return poids.map(() => 0);
+  }
+  const parts = poids.map((un) => Math.round((total * un) / somme));
+  const ecart = total - parts.reduce((cumul, part) => cumul + part, 0);
+  parts[poids.indexOf(Math.max(...poids))] += ecart;
+  return parts;
+}
+
+type TableSociale = { lignes: Ligne[]; base?: Ligne; taux?: Ligne; montant?: Ligne };
+
+/** Au-delà de cet écart entre deux bords droits, un montant n'est pas dans la colonne du taux. */
+const ECART_COLONNE = 12;
+
+/**
+ * Les revenus du tableau, chacun avec ses prélèvements sociaux. Les taux sont ceux que l'avis imprime, colonne par
+ * colonne : la CSG peut en avoir deux la même année. Le tableau n'est repris que si tous ses contrôles tombent juste.
+ */
+function revenusSociauxDe(table: TableSociale | null, total: number | undefined): RevenuSocialLu[] {
+  if (!table?.base || !table.taux || !table.montant || !total) {
+    return [];
+  }
+  const droite = (fragment: Fragment) => fragment.x + fragment.width;
+  const colonnes = table.taux.fragments
+    .flatMap((fragment) => {
+      const taux = fragment.texte.trim().match(/^(\d+(?:,\d+)?)\s*%$/);
+      return taux ? [{ droite: droite(fragment), taux: Number(taux[1].replace(",", ".")) }] : [];
+    })
+    .sort((a, b) => a.droite - b.droite);
+  const parColonne = (ligne: Ligne): number[] | null => {
+    const valeurs = colonnes.map(() => 0);
+    for (const { valeur, fragment } of montantsDe(ligne)) {
+      const rang = colonnes.findIndex((colonne) => Math.abs(colonne.droite - droite(fragment)) <= ECART_COLONNE);
+      if (rang < 0) {
+        return null;
+      }
+      valeurs[rang] += valeur;
+    }
+    return valeurs;
+  };
+  const base = parColonne(table.base);
+  const montant = parColonne(table.montant);
+  if (colonnes.length < 2 || !base || !montant || montant.reduce((somme, un) => somme + un, 0) !== total) {
+    return [];
+  }
+  const revenus: { ligne: Ligne; nature: string; bases: number[] }[] = [];
+  for (const ligne of table.lignes) {
+    const bases = parColonne(ligne);
+    const nature = libelleNet(libelleDe(ligne));
+    // Le prélèvement de solidarité, dernière colonne, porte sur le même revenu que la CSG et la CRDS.
+    const memeRevenu = bases !== null && bases.slice(0, -1).reduce((somme, un) => somme + un, 0) === bases.at(-1);
+    if (!bases || !memeRevenu || nature === "" || bases.some((un) => un < 0)) {
+      return [];
+    }
+    if (bases.some((un) => un > 0)) {
+      revenus.push({ ligne, nature, bases });
+    }
+  }
+  const juste = colonnes.every(
+    ({ taux }, rang) =>
+      revenus.reduce((somme, revenu) => somme + revenu.bases[rang], 0) === base[rang] &&
+      Math.abs((base[rang] * taux) / 100 - montant[rang]) <= 1,
+  );
+  if (!juste) {
+    return [];
+  }
+  const prelevements = partagerArrondi(
+    total,
+    revenus.map(({ bases }) => bases.reduce((somme, un, rang) => somme + un * colonnes[rang].taux, 0)),
+  );
+  return revenus.map(({ ligne, nature, bases }, index) => {
+    const utiles = colonnes.filter((_, rang) => bases[rang] > 0);
+    return {
+      libelle: `Revenu soumis aux prélèvements sociaux ${index + 1}`,
+      valeur: bases[bases.length - 1],
+      page: ligne.page,
+      bloc: nature,
+      zone: zoneDeLigne(ligne),
+      nature,
+      prelevement: prelevements[index],
+      // Deux taux de CSG sur la même ligne : aucun taux unique ne la décrit.
+      taux: utiles.length === 2 ? Math.round((utiles[0].taux + utiles[1].taux) * 100) / 100 : null,
+    };
+  });
+}
+
 export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
   const document = await ouvrir(donnees);
   const fragments: Fragment[] = [];
@@ -498,6 +597,7 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
   const valeurs: ZoneSource[] = [];
   const versements: VersementLu[] = [];
   let rubriqueOrganismes: string | null = null;
+  let tableSociale: TableSociale | null = null;
   const personnes: PersonneRelevee[] = [];
   const modele = modeleDe(fragments.map((fragment) => fragment.texte).join("\n"));
   let colonnes: Colonnes | null = null;
@@ -660,6 +760,19 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
       });
     }
     const libelle = libelleNet(libelleDe(ligne));
+    if (/^Détail des revenus\b.*\bCSG\b/.test(brut)) {
+      tableSociale = { lignes: [] };
+    } else if (tableSociale && !tableSociale.montant) {
+      if (libelle === "BASE IMPOSABLE") {
+        tableSociale.base = ligne;
+      } else if (libelle.startsWith("Taux de l'imposition")) {
+        tableSociale.taux = ligne;
+      } else if (libelle.startsWith("Montant de l'imposition")) {
+        tableSociale.montant = ligne;
+      } else if (!tableSociale.base && montantsDe(ligne).length > 0) {
+        tableSociale.lignes.push(ligne);
+      }
+    }
     const exoneres = brut.match(/Revenus exonérés.*Déclar\. ([12])/);
     if (exoneres) {
       exoneresDe = Number(exoneres[1]) as 1 | 2;
@@ -854,7 +967,8 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
       zone: null,
     });
   }
-  return { valeurs, versements, personnes, modele };
+  const totalSociaux = valeurs.find((valeur) => valeur.libelle === "Prélèvements sociaux")?.valeur;
+  return { valeurs, versements, revenusSociaux: revenusSociauxDe(tableSociale, totalSociaux), personnes, modele };
 }
 
 export async function lireDocument(donnees: Uint8Array): Promise<ZoneSource[]> {

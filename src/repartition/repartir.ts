@@ -592,9 +592,12 @@ export function prelevementsDejaPrisDe(
   return { dus, payes };
 }
 
-/** Phrase de l'étape, à partir de la case 2BH. Le débit par défaut ne change pas le versement. */
-export function phrasePrelevementDejaPris(base: number): string {
-  return `La banque a déjà prélevé ${formaterEuros(eurosPrelevementDejaPris(base))}. C'est 17,2 % de la case 2BH (${formaterEuros(base)}), la part des revenus de capitaux mobiliers sur laquelle ces prélèvements ont déjà été pris. Le débit est resté sur le compte de la personne à qui le revenu est rattaché. Cela ne change pas ce que l'un devrait verser à l'autre.`;
+/** Phrase de l'étape, à partir de la case 2BH. */
+export function phrasePrelevementDejaPris(base: number, total = 0, organisme: string | null = null): string {
+  const pris = formaterEuros(eurosPrelevementDejaPris(base));
+  const distinct = total > 0 ? `Ces ${pris} ne font pas partie des ${formaterEuros(total)} ci-dessus. ` : "";
+  const origine = organisme ? `, versés par ${organisme}` : "";
+  return `${distinct}${distinct ? "Ils" : `Ces ${pris}`} portent sur vos revenus de capitaux mobiliers : ${formaterEuros(base)}${origine} (case 2BH). La banque en a gardé 17,2 % au moment de vous les verser, soit ${pris}. Vous n'avez rien à payer de plus.`;
 }
 
 /** Part du solde supportée par chacun, en euros entiers : le compte joint le coupe en deux moitiés entières. */

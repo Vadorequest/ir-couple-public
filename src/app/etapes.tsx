@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { SEUIL_SOLDE } from "@/repartition/annees";
 import { formaterEuros, formaterParts } from "@/repartition/euros";
-import { moitiePossible, phrasePrelevementDejaPris, repartir, surplusDeParts } from "@/repartition/repartir";
+import { eurosPrelevementDejaPris, moitiePossible, phrasePrelevementDejaPris, repartir, surplusDeParts } from "@/repartition/repartir";
 import {
   aidesDe,
   ecrireLignes,
@@ -11,6 +11,8 @@ import {
   ecrireTotal,
   ligneAbsente,
   lireMontant,
+  estActiviteIndependante,
+  infosDe,
   sociauxNonDemandes,
   sourcesDetail,
   textesDe,
@@ -24,6 +26,7 @@ import {
   ANNEES_GEREES,
   nomDeFamille,
   nomDeFamilleAvant,
+  lireEuros,
   nouveauPoste,
   prenomPropose,
   prenomsPossibles,
@@ -45,6 +48,7 @@ import {
   Choix,
   Colonnes,
   Encadre,
+  PhraseCitee,
   Repartition,
   SourcePart,
   Reste,
@@ -240,6 +244,15 @@ export function apportsDeclaration(saisie: Saisie): string[] {
   if (saisie.capitauxMobiliers > 0 && saisie.declaration === null) {
     apports.push(
       `Votre avis indique ${formaterEuros(saisie.capitauxMobiliers)} de revenus de capitaux mobiliers, sans dire d'où ils viennent. Votre déclaration des revenus donne en général le détail par organisme : il vous restera à indiquer à qui appartient chaque ligne.`,
+    );
+  }
+  if (
+    saisie.declaration === null &&
+    !sociauxNonDemandes(saisie) &&
+    saisie.postes.some((poste) => poste.pour === null && estActiviteIndependante(poste))
+  ) {
+    apports.push(
+      "Votre avis calcule des prélèvements sociaux sur des revenus d'activité indépendante, sans dire à qui ils appartiennent. Votre déclaration des revenus l'indique (cases 5HY et 5IY).",
     );
   }
   return apports;
@@ -1435,7 +1448,7 @@ export function EtapeMontant({
       {textes.map((texte) => (
         <Texte key={texte}>{texte}</Texte>
       ))}
-      {montant.infos?.map((info) => <Encadre key={info}>{info}</Encadre>)}
+      {infosDe(montant, saisie).map((info) => <Encadre key={info}>{info}</Encadre>)}
       {impotCite && creditCite ? (
         <div className="text-sm leading-6 text-stone-600">
           <ChiffreCite id={impotCite.libelle} montant={impotCite.valeur} lecture={impotCite} contexte={contexte.source}>
@@ -1543,7 +1556,7 @@ export function EtapeMontant({
         />
       ) : null}
       {montant.cleTotal === "donDifficulte" && dateDesDonsUtile(saisie) ? <DateDesDons contexte={contexte} /> : null}
-      {montant.cleTotal === "sociaux" ? <DebitDejaPris saisie={saisie} maj={maj} prenoms={prenoms} /> : null}
+      {montant.cleTotal === "sociaux" ? <DebitDejaPris contexte={contexte} /> : null}
       <Effet contexte={contexte} etape={etape.id} />
       <Barre retour={contexte.retour} continuer={contexte.continuer} blocage={contexte.blocage} />
     </Carte>
@@ -1617,19 +1630,16 @@ function DateDesDons({ contexte }: { contexte: Contexte }) {
   );
 }
 
-function DebitDejaPris({
-  saisie,
-  maj,
-  prenoms,
-}: {
-  saisie: Saisie;
-  maj: (modifications: Partial<Saisie>) => void;
-  prenoms: Paire<string>;
-}) {
-  const base = saisie.lues.find((valeur) => valeur.libelle === "RCM déjà soumis aux prélèvements sociaux")?.valeur ?? 0;
+function DebitDejaPris({ contexte }: { contexte: Contexte }) {
+  const { saisie, maj, prenoms, lue } = contexte;
+  const lecture = lue("RCM déjà soumis aux prélèvements sociaux");
+  const base = lecture?.valeur ?? 0;
   if (base <= 0) {
     return null;
   }
+  // L'organisme n'est nommé que si tous ces revenus viennent de lui : sinon rien ne dit lequel a prélevé quoi.
+  const organismes = [...new Set(saisie.capitauxMobiliersPostes.map((poste) => (poste.lu ? poste.libelle.trim() : "")))];
+  const organisme = base === saisie.capitauxMobiliers && organismes.length === 1 && organismes[0] ? organismes[0] : null;
   const choisir = (id: string, debit: Saisie["capitauxMobiliersPostes"][number]["debitBanque"]) =>
     maj({
       capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map((poste) =>
@@ -1638,72 +1648,95 @@ function DebitDejaPris({
     });
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm leading-6 text-stone-700">{phrasePrelevementDejaPris(base)}</p>
-      <details className="rounded-xl border border-stone-200 bg-stone-50/60 p-4">
-        <summary className="cursor-pointer text-sm font-medium text-accent">
-          Un débit a été fait sur un autre compte
-        </summary>
-        {saisie.capitauxMobiliersPostes.length === 0 ? (
-          <p className="mt-3 text-sm leading-6 text-stone-700">
-            Ajoutez d&apos;abord une ligne à l&apos;étape Revenus de capitaux mobiliers.
-          </p>
-        ) : (
-          <div className="mt-3 flex flex-col gap-4">
-            {saisie.capitauxMobiliersPostes.map((poste) => {
-              const autre = poste.pour === 0 ? prenoms[1] : poste.pour === 1 ? prenoms[0] : null;
-              const nom = poste.libelle.trim();
-              const montant = formaterEuros(Number(poste.montant) || 0);
-              const options: { id: "inchange" | "autre" | "joint" | 0 | 1; libelle: string }[] = [
-                {
-                  id: "inchange",
-                  libelle: "Le débit est resté sur le compte de la personne à qui ce revenu est rattaché.",
-                },
-                ...(poste.pour === 0 || poste.pour === 1
-                  ? [
-                      {
-                        id: "autre" as const,
-                        libelle: `Le débit a été fait à ${autre}, qui n'est pas la personne à qui ce revenu est rattaché.`,
-                      },
-                      { id: "joint" as const, libelle: "Le débit a été fait sur le compte joint." },
-                    ]
-                  : poste.pour === "moitie"
-                    ? [
-                        { id: 0 as const, libelle: `Le débit a été fait à ${prenoms[0]}.` },
-                        { id: 1 as const, libelle: `Le débit a été fait à ${prenoms[1]}.` },
-                        { id: "joint" as const, libelle: "Le débit a été fait sur le compte joint." },
-                      ]
-                    : []),
-              ];
-              return (
-                <fieldset key={poste.id} className="flex flex-col gap-2">
-                  <legend className="text-sm font-medium text-stone-900">
-                    {nom
-                      ? `La ligne ${nom} représente ${montant} de revenus de capitaux mobiliers.`
-                      : `Cette ligne représente ${montant} de revenus de capitaux mobiliers.`}
-                  </legend>
-                  {poste.pour === null ? (
-                    <p className="text-sm leading-6 text-stone-700">
-                      Indiquez d&apos;abord à qui appartient ce revenu, à l&apos;étape Revenus de capitaux mobiliers.
-                    </p>
-                  ) : null}
-                  {options.map((option) => (
-                    <label key={String(option.id)} className="flex items-start gap-3 text-sm">
-                      <input
-                        type="radio"
-                        name={`debit-${poste.id}`}
-                        className="mt-1 h-4 w-4 accent-[#1f4b45]"
-                        checked={(poste.debitBanque ?? "inchange") === option.id}
-                        onChange={() => choisir(poste.id, option.id === "inchange" ? undefined : option.id)}
-                      />
-                      <span>{option.libelle}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              );
-            })}
+      <h3 className="font-semibold text-stone-900">
+        Un autre prélèvement, déjà payé : {formaterEuros(eurosPrelevementDejaPris(base))}
+      </h3>
+      <div className="text-sm leading-6 text-stone-700">
+        <PhraseCitee
+          texte={phrasePrelevementDejaPris(base, saisie.sociaux, organisme)}
+          lectures={lecture ? [lecture] : []}
+          contexte={contexte.source}
+        />
+      </div>
+      {saisie.capitauxMobiliersPostes.length === 0 ? (
+        <p className="text-sm leading-6 text-stone-700">
+          Ajoutez d&apos;abord une ligne à l&apos;étape Revenus de capitaux mobiliers.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-stone-50/60 p-4">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-stone-900">
+              Sur quel compte la banque a-t-elle gardé ce prélèvement ?
+            </p>
+            <p className="text-sm leading-6 text-stone-700">
+              C&apos;est le compte sur lequel ces revenus ont été versés. Une réponse est déjà choisie : le compte de la
+              personne à qui ces revenus sont rattachés, ou le compte joint s&apos;ils sont partagés par moitié. Dans ce
+              cas, ce prélèvement ne change pas ce que l&apos;un devrait verser à l&apos;autre. Changez ce choix
+              seulement si l&apos;argent a été versé sur un autre compte.
+            </p>
           </div>
-        )}
-      </details>
+          {saisie.capitauxMobiliersPostes.map((poste) => (
+            <CompteDebite key={poste.id} poste={poste} prenoms={prenoms} onDebit={(debit) => choisir(poste.id, debit)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Compte sur lequel la banque a prélevé, pour une ligne de revenus de capitaux mobiliers. */
+function CompteDebite({
+  poste,
+  prenoms,
+  onDebit,
+}: {
+  poste: Saisie["capitauxMobiliersPostes"][number];
+  prenoms: Paire<string>;
+  onDebit: (debit: Saisie["capitauxMobiliersPostes"][number]["debitBanque"]) => void;
+}) {
+  const { pour, debitBanque } = poste;
+  const nom = poste.libelle.trim();
+  const montant = formaterEuros(lireEuros(poste.montant) || 0);
+  // Un revenu partagé par moitié est supposé versé sur le compte joint : le versement est le même que sans réponse.
+  const actuel =
+    debitBanque === 0 || debitBanque === 1
+      ? debitBanque
+      : debitBanque === "joint" || pour === "moitie"
+        ? "joint"
+        : debitBanque === "autre"
+          ? pour === 0
+            ? 1
+            : 0
+          : pour;
+  const choisir = (compte: 0 | 1 | "joint") => {
+    if (pour === "moitie") {
+      onDebit(compte === "joint" ? undefined : compte);
+    } else {
+      onDebit(compte === "joint" ? "joint" : compte === pour ? undefined : "autre");
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-stone-600">
+        {nom ? `${nom} : ${montant} de revenus` : `${montant} de revenus`}
+      </p>
+      {pour === null ? (
+        <p className="text-sm leading-6 text-stone-700">
+          Indiquez d&apos;abord à qui appartient ce revenu, à l&apos;étape Revenus de capitaux mobiliers.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-stone-600">Compte débité</span>
+          {([0, 1] as const).map((index) => (
+            <Choix key={index} petit actif={actuel === index} onClick={() => choisir(index)}>
+              {prenoms[index]}
+            </Choix>
+          ))}
+          <Choix petit actif={actuel === "joint"} onClick={() => choisir("joint")}>
+            Compte joint
+          </Choix>
+        </div>
+      )}
     </div>
   );
 }
@@ -1725,6 +1758,8 @@ function ListePostes({
 }) {
   const majPoste = (id: string, modification: Partial<Saisie["postes"][number]>) =>
     onPostes(postes.map((poste) => (poste.id === id ? { ...poste, ...modification } : poste)));
+  // « Tout est réparti » serait faux tant qu'une ligne n'a pas de déclarant : le blocage, plus bas, dit ce qui manque.
+  const sansDeclarant = postes.some((poste) => poste.pour === null && lireEuros(poste.montant) !== 0);
   return (
     <div className="flex flex-col gap-3">
       {postes.map((poste) => (
@@ -1759,6 +1794,7 @@ function ListePostes({
             </label>
           </div>
           {poste.lu ? <SourcePart source={poste.lu} texte={poste.montant} contexte={contexte} /> : null}
+          {poste.revenu ? <CalculDuPoste revenu={poste.revenu} texte={poste.montant} contexte={contexte} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-stone-600">Revient à</span>
             <Choix petit actif={poste.pour === 0} onClick={() => majPoste(poste.id, { pour: 0 })}>
@@ -1789,7 +1825,36 @@ function ListePostes({
       >
         + Ajouter une ligne
       </button>
-      <Reste reste={reste} />
+      {reste !== 0 || !sansDeclarant ? <Reste reste={reste} /> : null}
+    </div>
+  );
+}
+
+/** Comment ce prélèvement social a été calculé, et le revenu lu dont il vient. */
+function CalculDuPoste({
+  revenu,
+  texte,
+  contexte,
+}: {
+  revenu: NonNullable<Saisie["postes"][number]["revenu"]>;
+  texte: string;
+  contexte: Contexte["source"];
+}) {
+  const { source, taux, calcule } = revenu;
+  const revenus = `${formaterEuros(source.valeur)} de revenus`;
+  return (
+    <div className="flex flex-col gap-1">
+      {texte.trim() !== "" && lireEuros(texte) !== calcule ? (
+        <p className="text-xs text-amber-800">
+          Montant calculé d&apos;après votre avis : {formaterEuros(calcule)}. Vous l&apos;avez modifié.
+        </p>
+      ) : null}
+      <p className="text-sm text-stone-600">
+        {taux === null
+          ? `Ces ${formaterEuros(calcule)} de prélèvements sociaux portent sur ${revenus}.`
+          : `Ces ${formaterEuros(calcule)} de prélèvements sociaux représentent ${taux.toLocaleString("fr-FR")} % de ${revenus}.`}
+      </p>
+      <Source source={source} contexte={contexte} />
     </div>
   );
 }
