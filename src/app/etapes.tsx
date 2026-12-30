@@ -18,7 +18,7 @@ import {
   type DefinitionEtape,
   type DefinitionMontant,
 } from "@/parcours/catalogue";
-import { SANS_ENFANT, TITRES, controlerRepartition, creditSansDeclarant, dateDesDonsUtile, dateReleveDons, doitCompterLesEnfants, partsEnfants, phraseEffetCompte, postesDe, situationDe, soldeDe } from "@/parcours/parcours";
+import { SANS_ENFANT, TITRES, controlerRepartition, creditSansDeclarant, dateDesDonsUtile, dateReleveDons, doitCompterLesEnfants, moitieSansEffet, partsEnfants, phraseEffetCompte, postesDe, situationDe, soldeDe } from "@/parcours/parcours";
 import { effetAnterieurs, effetDe, phraseEffetAvance } from "@/parcours/effets";
 import {
   ANNEES_GEREES,
@@ -46,6 +46,7 @@ import {
   Colonnes,
   Encadre,
   Repartition,
+  SourcePart,
   Reste,
   Source,
   Texte,
@@ -234,6 +235,11 @@ export function apportsDeclaration(saisie: Saisie): string[] {
   if (saisie.acomptes > 0 && !detaille("Acomptes d'impôt sur le revenu, conjoint 1")) {
     apports.push(
       `De même pour les ${formaterEuros(saisie.acomptes)} d'acomptes : la déclaration indique ce que chacun a versé (cases 8HW et 8IW).`,
+    );
+  }
+  if (saisie.capitauxMobiliers > 0 && saisie.declaration === null) {
+    apports.push(
+      `Votre avis indique ${formaterEuros(saisie.capitauxMobiliers)} de revenus de capitaux mobiliers, sans dire d'où ils viennent. Votre déclaration des revenus donne en général le détail par organisme : il vous restera à indiquer à qui appartient chaque ligne.`,
     );
   }
   return apports;
@@ -1491,8 +1497,8 @@ export function EtapeMontant({
         </p>
       ) : null}
       {notices.map((notice) =>
-        notice.ton === "ok" ? (
-          <Encadre key={notice.texte} ton="ok">
+        notice.ton !== "texte" ? (
+          <Encadre key={notice.texte} ton={notice.ton}>
             {notice.texte}
           </Encadre>
         ) : (
@@ -1509,6 +1515,7 @@ export function EtapeMontant({
           contexte={contexte.source}
         />
       ) : null}
+      {montant.cleTotal === "capitauxMobiliers" ? <MoitiePourToutes contexte={contexte} /> : null}
       {montant.forme === "lignes" && lecture.lignes && lecture.total > 0 && !montant.horsVersement?.(saisie) ? (
         <ListePostes
           postes={lecture.lignes}
@@ -1516,6 +1523,7 @@ export function EtapeMontant({
           prenoms={prenoms}
           exemple={montant.exempleLigne}
           reste={lecture.total - postesDe(lecture.lignes, lecture.total).somme}
+          contexte={contexte.source}
         />
       ) : null}
       {montant.cleTotal === "capitauxMobiliers" && !saisie.avis && lecture.total > 0 ? (
@@ -1539,6 +1547,42 @@ export function EtapeMontant({
       <Effet contexte={contexte} etape={etape.id} />
       <Barre retour={contexte.retour} continuer={contexte.continuer} blocage={contexte.blocage} />
     </Carte>
+  );
+}
+
+/** Le raccourci qui partage toutes les lignes par moitié, seulement quand il ne change pas le versement. */
+function MoitiePourToutes({ contexte }: { contexte: Contexte }) {
+  const { saisie, maj } = contexte;
+  const sansEffet = moitieSansEffet(saisie);
+  const postes = saisie.capitauxMobiliersPostes;
+  if (!sansEffet || postes.length === 0) {
+    return null;
+  }
+  const { impot, credit, ecart } = sansEffet;
+  return (
+    <Encadre titre="Vous pouvez partager ces revenus par moitié">
+      <p>
+        L&apos;impôt sur ces revenus est de {formaterEuros(impot)}, et la banque a déjà prélevé {formaterEuros(credit)}.
+        Partager toutes les lignes par moitié ou attribuer chacune à un déclarant revient donc au même
+        {ecart > 0 ? `, à ${formaterEuros(ecart)} près,` : ""} pour ce que l&apos;un devrait verser à l&apos;autre.
+      </p>
+      <p>
+        Vous pouvez tout de même indiquer un déclarant pour chaque ligne si vous le souhaitez. Faites-le si la banque a
+        prélevé le compte joint ou celui de l&apos;autre personne pour une épargne qui n&apos;appartient qu&apos;à un
+        seul de vous deux.
+      </p>
+      <div className="mt-2">
+        <Choix
+          petit
+          actif={postes.every((poste) => poste.pour === "moitie")}
+          onClick={() =>
+            maj({ capitauxMobiliersPostes: postes.map((poste) => ({ ...poste, pour: "moitie" as const })) })
+          }
+        >
+          Moitié chacun pour toutes les lignes
+        </Choix>
+      </div>
+    </Encadre>
   );
 }
 
@@ -1670,12 +1714,14 @@ function ListePostes({
   prenoms,
   exemple,
   reste,
+  contexte,
 }: {
   postes: Saisie["postes"];
   onPostes: (postes: Saisie["postes"]) => void;
   prenoms: Paire<string>;
   exemple: string;
   reste: number;
+  contexte: Contexte["source"];
 }) {
   const majPoste = (id: string, modification: Partial<Saisie["postes"][number]>) =>
     onPostes(postes.map((poste) => (poste.id === id ? { ...poste, ...modification } : poste)));
@@ -1694,7 +1740,12 @@ function ListePostes({
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">Montant</span>
+              <span className="font-medium">
+                Montant
+                {poste.caseFiscale ? (
+                  <span className="ml-2 font-normal text-stone-500">case {poste.caseFiscale}</span>
+                ) : null}
+              </span>
               <span className="flex items-center rounded-lg border border-stone-300 bg-white focus-within:border-accent">
                 <input
                   className="w-full rounded-lg border-0 bg-transparent px-3 py-2 text-right tabular-nums outline-none"
@@ -1707,6 +1758,7 @@ function ListePostes({
               </span>
             </label>
           </div>
+          {poste.lu ? <SourcePart source={poste.lu} texte={poste.montant} contexte={contexte} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-stone-600">Revient à</span>
             <Choix petit actif={poste.pour === 0} onClick={() => majPoste(poste.id, { pour: 0 })}>

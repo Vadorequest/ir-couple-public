@@ -69,7 +69,7 @@ export type ChampConjoint = keyof Pick<
   | "revenusForfaitaires"
 >;
 
-export type NoticeEtape = { ton: "ok" | "texte"; texte: string };
+export type NoticeEtape = { ton: "ok" | "attention" | "texte"; texte: string };
 /** Une ligne lue sur la déclaration pour chaque déclarant ; absente si elle n'y figure pas. */
 export type SourcesParDeclarant = Paire<ValeurLue | undefined>;
 export type LecteurValeur = (libelle: string) => { valeur: number } | undefined;
@@ -444,6 +444,53 @@ const acomptesSociaux: DefinitionMontant = {
   notices: (saisie) => [noticeDetail(saisie, acomptesSociaux)].filter((notice) => notice !== null),
 };
 
+/** Vrai si des lignes viennent encore du détail par organisme de la déclaration. */
+function capitauxRepris(saisie: Saisie): boolean {
+  return saisie.capitauxMobiliersPostes.some((poste) => poste.lu !== undefined);
+}
+
+/** Dit d'où viennent les lignes et ce qu'il reste à indiquer, ou pourquoi elles n'ont pas été reprises. */
+function noticesCapitaux(saisie: Saisie): NoticeEtape[] {
+  const lignes = saisie.capitauxMobiliersPostes.filter((poste) => poste.lu !== undefined);
+  if (lignes.length === 0) {
+    return saisie.versementsDeclares > 0 && saisie.versementsDeclares !== saisie.capitauxMobiliers
+      ? [
+          {
+            ton: "attention",
+            texte: `Votre déclaration des revenus détaille ${formaterEuros(saisie.versementsDeclares)} de revenus de capitaux mobiliers, alors que le total retenu ici est de ${formaterEuros(saisie.capitauxMobiliers)}. Ce détail n'a donc pas été repris. Vérifiez quel montant est le bon, puis ajoutez une ligne par compte ou contrat.`,
+          },
+        ]
+      : [];
+  }
+  const cases = [...new Set(lignes.map((poste) => poste.caseFiscale))].sort();
+  const nomCases = cases.length > 1 ? `cases ${cases.slice(0, -1).join(", ")} et ${cases.at(-1)}` : `case ${cases[0]}`;
+  const somme = lignes.reduce((total, poste) => total + (poste.lu?.valeur ?? 0), 0);
+  const plusieurs = lignes.length > 1;
+  const origine = plusieurs
+    ? `✓ Ces ${lignes.length} lignes ont été extraites de votre déclaration des revenus (${nomCases}).`
+    : `✓ Cette ligne a été extraite de votre déclaration des revenus (${nomCases}).`;
+  const controle =
+    somme === saisie.lus.capitauxMobiliers?.valeur
+      ? ` ${plusieurs ? "Leur total" : "Son montant"} correspond aux ${formaterEuros(somme)} de revenus au taux forfaitaire de votre avis.`
+      : "";
+  const manque: NoticeEtape[] = lignes.some((poste) => poste.pour === null)
+    ? [
+        {
+          ton: "attention",
+          texte: plusieurs
+            ? "Votre déclaration ne précise pas à quel déclarant appartient chaque ligne. Indiquez-le pour chacune."
+            : "Votre déclaration ne précise pas à quel déclarant appartient cette ligne. Indiquez-le ci-dessous.",
+        },
+      ]
+    : [];
+  return [{ ton: "ok", texte: `${origine}${controle}` }, ...manque];
+}
+
+const TEXTES_CAPITAUX = [
+  "Ce sont les revenus de l'épargne imposés au taux forfaitaire de 12,8 %. Le plus souvent, il s'agit de dividendes d'actions, d'intérêts de comptes à terme, d'obligations ou de comptes courants rémunérés, ou de gains sur un contrat d'assurance-vie.",
+  "La banque prélève déjà ces 12,8 % pendant l'année, sur le compte de la personne qui détient l'épargne. Votre avis d'imposition les compte puis les déduit. L'impôt et ce prélèvement reviennent donc à la personne qui détient chaque compte ou contrat.",
+];
+
 const capitaux: DefinitionMontant = {
   forme: "lignes",
   cleTotal: "capitauxMobiliers",
@@ -454,11 +501,14 @@ const capitaux: DefinitionMontant = {
   titreRecap: "Revenus de capitaux mobiliers",
   libellePrompt: "Revenus de capitaux mobiliers au taux forfaitaire",
   groupePrompt: "apresExoneres",
-  textes: [
-    "Ce sont les revenus de l'épargne imposés au taux forfaitaire de 12,8 %. Le plus souvent, il s'agit de dividendes d'actions, d'intérêts de comptes à terme, d'obligations ou de comptes courants rémunérés, ou de gains sur un contrat d'assurance-vie.",
-    "La banque prélève déjà ces 12,8 % pendant l'année, sur le compte de la personne qui détient l'épargne. Votre avis d'imposition les compte puis les déduit. L'impôt et ce prélèvement reviennent donc à la personne qui détient chaque compte ou contrat.",
-    "Votre avis d'imposition ne précise pas qui a déjà été prélevé, et il n'est pas possible de le déduire, car le détail par déclarant n'y figure pas. Ajoutez une ligne par compte ou contrat et indiquez à qui il appartient.",
-  ],
+  textes: (saisie) =>
+    capitauxRepris(saisie)
+      ? TEXTES_CAPITAUX
+      : [
+          ...TEXTES_CAPITAUX,
+          "Votre avis d'imposition ne précise pas qui a déjà été prélevé, et il n'est pas possible de le déduire automatiquement, car le détail par déclarant n'y figure pas. Ajoutez une ligne par compte ou contrat et indiquez à qui il appartient.",
+        ],
+  notices: noticesCapitaux,
   infos: [
     "Les livrets réglementés (livret A, LDDS, LEP) ne sont pas concernés, car ils sont exonérés.",
   ],

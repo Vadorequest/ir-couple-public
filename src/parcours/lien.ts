@@ -101,6 +101,9 @@ function sansIdentite(saisie: Saisie): Saisie {
     avis: sansNom(saisie.avis),
     declaration: sansNom(saisie.declaration),
     lues: saisie.lues.map(sansZone),
+    capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map((poste) =>
+      poste.lu ? { ...poste, lu: sansZone(poste.lu) } : poste,
+    ),
     lus: Object.fromEntries(Object.entries(saisie.lus).map(([champ, valeur]) => [champ, sansZone(valeur)])),
   };
 }
@@ -219,6 +222,8 @@ const lignes = liste(
     montant: texte,
     pour: ouNul(cible),
     debitBanque: facultatif(parmi("autre", "joint", 0, 1)),
+    lu: facultatif(valeurLue),
+    caseFiscale: facultatif(texte),
   }),
 );
 
@@ -263,6 +268,7 @@ const CONTROLES: Record<keyof Saisie, Controle> = {
   outreMerParts: paire(texte),
   capitauxMobiliers: nombre,
   capitauxMobiliersPostes: lignes,
+  versementsDeclares: nombre,
   choixSurcout: parmi("methode", "quiALesRevenusExoneres", "lAutre", "moitie"),
   pas: nombre,
   pasParts: paire(texte),

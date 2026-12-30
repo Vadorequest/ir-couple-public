@@ -1,4 +1,4 @@
-import type { AvisLu, ModeleDocument, PersonneRelevee, ZoneSource } from "@/repartition/lireDocument";
+import type { AvisLu, ModeleDocument, PersonneRelevee, VersementLu, ZoneSource } from "@/repartition/lireDocument";
 import type { ChoixSurcout, EnfantsACharge, RepartitionRetenue } from "@/repartition/repartir";
 import { MONTANTS, montantsLus, poserParts } from "./catalogue";
 
@@ -63,6 +63,9 @@ export type PosteSocial = {
    * Absent : le compte du titulaire. `autre` : l'autre personne. `0` ou `1` : cette personne. `joint` : le compte joint.
    */
   debitBanque?: "autre" | "joint" | 0 | 1;
+  /** La ligne de la déclaration d'où vient ce montant, et sa case. Absentes : la ligne est écrite par le couple. */
+  lu?: ValeurLue;
+  caseFiscale?: string;
 };
 
 /** Champs dont la valeur peut venir d'un document, et donc être comparée à la valeur lue. */
@@ -160,6 +163,8 @@ export type Saisie = {
   /** Revenus de capitaux mobiliers au taux forfaitaire, répartis ligne par ligne. */
   capitauxMobiliers: number;
   capitauxMobiliersPostes: PosteSocial[];
+  /** Somme des versements que la déclaration détaille par organisme ; 0 si elle n'en détaille aucun. */
+  versementsDeclares: number;
   choixSurcout: ChoixSurcout;
   pas: number;
   pasParts: Paire<string>;
@@ -225,6 +230,7 @@ export const SAISIE_VIDE: Saisie = {
   outreMerParts: ["", ""],
   capitauxMobiliers: 0,
   capitauxMobiliersPostes: [],
+  versementsDeclares: 0,
   choixSurcout: "methode",
   pas: 0,
   pasParts: ["", ""],
@@ -266,6 +272,26 @@ export function nouveauPoste(montant = ""): PosteSocial {
 
 function valeurDe(avis: AvisLu, libelle: string) {
   return avis.valeurs.find((valeur) => valeur.libelle === libelle);
+}
+
+/**
+ * Une ligne par versement que la déclaration détaille, sans déclarant : elle ne dit pas à qui il appartient.
+ * Rien n'est repris si la somme ne fait pas le total retenu, ou si le couple a déjà complété ses lignes.
+ */
+function capitauxDeclares(saisie: Saisie, versements: VersementLu[]): Partial<Saisie> {
+  const somme = versements.reduce((total, versement) => total + versement.valeur, 0);
+  const intactes = saisie.capitauxMobiliersPostes.every((poste) => poste.pour === null && poste.libelle.trim() === "");
+  if (versements.length === 0 || somme !== saisie.capitauxMobiliers || !intactes) {
+    return {};
+  }
+  return {
+    capitauxMobiliersPostes: versements.map(({ caseFiscale, organisme, ...source }) => ({
+      ...nouveauPoste(String(source.valeur)),
+      libelle: organisme,
+      caseFiscale,
+      lu: { ...source, origine: "declaration" as const },
+    })),
+  };
 }
 
 export type Depot = { saisie: Saisie } | { erreur: string };
@@ -421,6 +447,8 @@ export function deposerDeclaration(saisie: Saisie, declaration: AvisLu, nom: str
             ""),
       ) as Paire<string>,
       ...Object.assign({}, ...repris),
+      ...capitauxDeclares(saisie, declaration.versements ?? []),
+      versementsDeclares: (declaration.versements ?? []).reduce((total, versement) => total + versement.valeur, 0),
     },
   };
 }

@@ -53,8 +53,13 @@ export type PersonneRelevee = {
   prenomDouteux?: boolean;
 };
 
+/** Un revenu de capitaux mobiliers versé par un organisme, tel que la déclaration le détaille. */
+export type VersementLu = ZoneSource & { caseFiscale: string; organisme: string };
+
 export type AvisLu = {
   valeurs: ZoneSource[];
+  /** Le détail par organisme de la déclaration. Elle ne dit pas à quel déclarant appartient chaque ligne. */
+  versements?: VersementLu[];
   personnes: PersonneRelevee[];
   modele: ModeleDocument;
 };
@@ -389,6 +394,12 @@ const LIGNES_NON_CALCULEES: [RegExp, string][] = [
   [/scolarité|enfants? poursuivant/i, "Frais de scolarité"],
 ];
 
+/**
+ * Cases dont les lignes par organisme sont des revenus au taux forfaitaire. Les cases 2BH et 2CK reprennent les
+ * mêmes versements : les compter ajouterait deux fois le même revenu.
+ */
+const CASES_VERSEMENTS = new Set(["2DC", "2TR", "2ZZ"]);
+
 function enteteMontants(ligne: Ligne): EnteteMontants | null {
   const trouve = (motif: RegExp) =>
     ligne.fragments.find((fragment) => fragment.x > 250 && motif.test(fragment.texte.trim()));
@@ -485,6 +496,8 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
   }
 
   const valeurs: ZoneSource[] = [];
+  const versements: VersementLu[] = [];
+  let rubriqueOrganismes: string | null = null;
   const personnes: PersonneRelevee[] = [];
   const modele = modeleDe(fragments.map((fragment) => fragment.texte).join("\n"));
   let colonnes: Colonnes | null = null;
@@ -593,6 +606,27 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
         ajouterValeur(valeurs, libelleCase, Number(caseFiscale[3]), ligne, brut);
       } else if (caseNonCalculee(caseFiscale[1]) && Number(caseFiscale[3]) > 0) {
         ajouterValeur(valeurs, `${NON_CALCULE}case ${caseFiscale[1]}`, Number(caseFiscale[3]), ligne, brut);
+      }
+    }
+    // « Informations connues de l'administration » : une rubrique par case, une ligne par versement, puis un total.
+    const rubrique = brut.match(/^([0-9][A-Z]{2})\) /);
+    if (rubrique) {
+      rubriqueOrganismes = rubrique[1];
+    } else if (/^Total : \d+ euros?$/.test(brut)) {
+      rubriqueOrganismes = null;
+    } else if (rubriqueOrganismes && CASES_VERSEMENTS.has(rubriqueOrganismes)) {
+      // Le SIRET, en tête de ligne, n'est pas gardé : le nom de l'organisme suffit à reconnaître le compte.
+      const versement = brut.match(/^\d{14} - (.+?) : (\d+) euros?$/);
+      if (versement && Number(versement[2]) > 0) {
+        versements.push({
+          libelle: `Versement ${versements.length + 1}, case ${rubriqueOrganismes}`,
+          valeur: Number(versement[2]),
+          page: ligne.page,
+          bloc: `${versement[1]} : ${versement[2]} euros`,
+          zone: zoneDeLigne(ligne),
+          caseFiscale: rubriqueOrganismes,
+          organisme: versement[1],
+        });
       }
     }
     const avanceDeclaration = brut.match(/Déclarant 1 : (\d+) \/ Déclarant 2 : (\d+)/);
@@ -820,7 +854,7 @@ export async function lireAvis(donnees: Uint8Array): Promise<AvisLu> {
       zone: null,
     });
   }
-  return { valeurs, personnes, modele };
+  return { valeurs, versements, personnes, modele };
 }
 
 export async function lireDocument(donnees: Uint8Array): Promise<ZoneSource[]> {

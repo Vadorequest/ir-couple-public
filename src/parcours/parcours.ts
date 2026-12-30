@@ -9,6 +9,7 @@ import {
   prelevementsDejaPrisDe,
   repartir,
   surplusDeParts,
+  versementSigne,
   type Conjoint,
   type RepartitionRetenue,
   type Resultat,
@@ -105,6 +106,32 @@ export function partsEnfants(saisie: Saisie): Paire<number> {
 
 export function capitauxMobiliersDe(saisie: Saisie) {
   return postesDe(saisie.capitauxMobiliersPostes, saisie.capitauxMobiliers);
+}
+
+/** Au-delà de cet écart sur le versement, l'attribution des revenus de capitaux mobiliers compte. */
+const ECART_SANS_EFFET = 2;
+
+/**
+ * Quand l'impôt sur ces revenus et le prélèvement de la banque s'annulent, le partage par moitié revient au même
+ * que n'importe quelle attribution. Le versement est recalculé pour chaque cas et chaque méthode, pas supposé.
+ * `null` si l'attribution compte, si le prélèvement n'est pas connu, ou si un débit a été fait sur un autre compte.
+ */
+export function moitieSansEffet(saisie: Saisie): { impot: number; credit: number; ecart: number } | null {
+  const { forfaitaireLu } = situationDe(saisie);
+  const total = saisie.capitauxMobiliers;
+  if (total <= 0 || !forfaitaireLu || saisie.capitauxMobiliersPostes.some((poste) => poste.debitBanque !== undefined)) {
+    return null;
+  }
+  const versements = (["prorataDeLImpotIndividuel", "bonusPartage", "prorataDesRevenus"] as const).map((methode) =>
+    ([0, 1, "moitie"] as const).map((pour) => {
+      const poste = { id: "essai", libelle: "", montant: String(total), pour };
+      return versementSigne(repartir(situationDe({ ...saisie, capitauxMobiliersPostes: [poste] }, methode)).reequilibrage);
+    }),
+  );
+  const ecart = Math.max(...versements.map((cas) => Math.max(...cas) - Math.min(...cas)));
+  const impot = forfaitaireLu.impot ?? Math.round(total * 0.128);
+  const credit = forfaitaireLu.credit ?? impot;
+  return ecart <= ECART_SANS_EFFET && Math.abs(impot - credit) <= ECART_SANS_EFFET ? { impot, credit, ecart } : null;
 }
 
 /** Part de chaque déclarant pour un montant attribuable. */

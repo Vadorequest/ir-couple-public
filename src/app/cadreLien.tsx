@@ -154,7 +154,8 @@ export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauv
       <p className="text-xs leading-5 text-stone-500">
         Toute personne qui a ce lien peut lire vos prénoms, vos montants et vos réponses, ainsi que vos années de
         naissance si vous les avez indiquées. L&apos;outil n&apos;y met ni votre nom de famille,
-        ni vos documents, ni leurs images. Les textes que vous avez saisis y figurent, comme le nom de la simulation.
+        ni vos documents, ni leurs images. Les textes que vous avez saisis y figurent, comme le nom de la simulation, ainsi que le
+        nom des organismes qui vous ont versé des revenus de capitaux mobiliers.
       </p>
     </section>
   );

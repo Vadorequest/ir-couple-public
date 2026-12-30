@@ -332,7 +332,7 @@ export function ChampEuros({
 }
 
 /** Une ligne lue sur un document pour une part, avec le montant d'origine si elle a été modifiée. */
-function SourcePart({ source, texte, contexte }: { source: ValeurLue; texte: string; contexte: ContexteSource }) {
+export function SourcePart({ source, texte, contexte }: { source: ValeurLue; texte: string; contexte: ContexteSource }) {
   const modifiee = texte.trim() !== "" && lireEuros(texte) !== source.valeur;
   return (
     <>
