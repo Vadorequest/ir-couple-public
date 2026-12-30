@@ -10,6 +10,8 @@ import type { Paire, ValeurLue } from "@/parcours/saisie";
 import { appliquerChoixSurcout, type ChoixPartageBonus, type ChoixSurcout, type PartageBonus, type RepartitionRetenue } from "@/repartition/repartir";
 import { Barre, Carte, ChiffreCite, Encadre, PhraseCitee, Texte, Titre, pointFinal, type ContexteSource } from "./ui";
 
+const FICHE_DECOTE = "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328";
+
 export function Repartition({
   explication,
   anomalies,
@@ -109,6 +111,14 @@ export function Repartition({
             {source ? <PhraseProvenance texte={paragraphe} lectures={lectures} source={source} /> : paragraphe}
           </p>
         ))}
+        {explication.ecartDuALaDecote ? (
+          <p>
+            <a href={FICHE_DECOTE} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              Comprendre le calcul de la décote sur Service Public
+            </a>
+            . Les montants de cette page sont ceux de l&apos;année la plus récente.
+          </p>
+        ) : null}
       </Encadre>
 
       {surcout.montant > 0 ? (

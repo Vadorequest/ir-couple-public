@@ -45,6 +45,8 @@ export type Section = {
 
 export type Explication = {
   preambule: string[];
+  /** Vrai quand le préambule explique l'écart par la décote : l'écran donne alors un lien pour en savoir plus. */
+  ecartDuALaDecote: boolean;
   horsCouple: Paire<number>;
   retenue: MethodeExpliquee;
   methodes: MethodeExpliquee[];
@@ -188,6 +190,7 @@ export function expliquer(entree: EntreeExplication): Explication {
 
   return {
     preambule: preambule(entree, resultat, seuls, ensemble, economie),
+    ecartDuALaDecote: ecartDuALaDecote(entree, resultat, economie),
     horsCouple: seuls,
     retenue,
     methodes,
@@ -351,6 +354,42 @@ function phraseEnsemble(ensemble: number): string {
     : `Ensemble, vous payez ${formaterEuros(ensemble)}`;
 }
 
+/**
+ * La déclaration commune coûte plus cher parce que le foyer n'a qu'une décote, là où chacun aurait eu la sienne.
+ * L'explication ne vaut que si l'impôt recalculé est celui de l'avis, et si la décote perdue couvre tout l'écart
+ * (à 1 € près, à cause des arrondis). Sinon, l'écart peut venir d'une erreur de saisie.
+ */
+function ecartDuALaDecote(entree: EntreeExplication, resultat: Resultat, economie: number): boolean {
+  return (
+    economie <= -1 &&
+    !entree.incomplete &&
+    resultat.surcout.montant === 0 &&
+    resultat.impotMoteur === resultat.impotDuFoyer &&
+    -economie <= decotePerdue(resultat) + 1
+  );
+}
+
+function decotePerdue({ decotes }: Resultat): number {
+  return decotes.individuelles[0] + decotes.individuelles[1] - decotes.foyer;
+}
+
+function phraseDecote(prenoms: Paire<string>, resultat: Resultat, economie: number): string {
+  const { individuelles, foyer } = resultat.decotes;
+  const separement =
+    individuelles[0] > 0 && individuelles[1] > 0
+      ? `chacun aurait eu sa propre décote, soit ${formaterEuros(individuelles[0] + individuelles[1])} à vous deux`
+      : `${prenoms[individuelles[0] > 0 ? 0 : 1]} aurait eu une décote de ${formaterEuros(individuelles[0] + individuelles[1])}`;
+  const ensemble =
+    foyer > 0
+      ? `Ensemble, vous n'en avez qu'une, de ${formaterEuros(foyer)}.`
+      : "Ensemble, vous n'en avez aucune, car l'impôt du foyer est trop élevé pour y donner droit.";
+  const compensation =
+    decotePerdue(resultat) + economie > 1
+      ? " Les autres effets de la déclaration commune compensent une partie de cette différence."
+      : "";
+  return `Cet écart vient de la décote, une réduction accordée quand l'impôt est peu élevé. En déclarant séparément, ${separement}. ${ensemble}${compensation} C'est courant quand les deux revenus d'un couple sont modestes.`;
+}
+
 function preambule(
   entree: EntreeExplication,
   resultat: Resultat,
@@ -394,6 +433,12 @@ function preambule(
         resultat,
         entree.situation.conjoints.map((conjoint) => conjoint.exoneres ?? 0) as Paire<number>,
       ),
+    ];
+  }
+  if (ecartDuALaDecote(entree, resultat, economie)) {
+    return [
+      `${premier} ${phraseEnsemble(ensemble)}, soit ${formaterEuros(-economie)} de plus.`,
+      phraseDecote(entree.prenoms, resultat, economie),
     ];
   }
   return [

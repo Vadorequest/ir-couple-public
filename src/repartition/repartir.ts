@@ -109,6 +109,8 @@ export type Resultat = {
   reductionsDons: [number, number];
   /** Réduction pour dons avant sa limite à l'impôt dû. */
   reductionsDonsTheoriques: [number, number];
+  /** Décote dont chacun aurait profité en déclarant séparément, et celle du foyer. */
+  decotes: { individuelles: [number, number]; foyer: number };
   /** Partie de l'impôt du foyer qui vient du barème (sans l'impôt au taux forfaitaire). */
   impotBareme: number;
   revenusImposables: [number, number];
@@ -178,11 +180,15 @@ function appliquerDecote(
   foyer: "seule" | "commune",
   parametres: ParametresAnnee,
 ): number {
-  const plafond = parametres.decote[foyer];
+  return euros(impotBrut) - decoteDe(impotBrut, foyer, parametres);
+}
+
+/** Décote réellement retranchée : elle ne dépasse jamais l'impôt. */
+function decoteDe(impotBrut: number, foyer: "seule" | "commune", parametres: ParametresAnnee): number {
   // Chaque étape est arrondie à l'euro, comme le fait le simulateur de l'administration.
   const droits = euros(impotBrut);
-  const decote = euros(Math.max(0, plafond - droits * parametres.decote.taux));
-  return Math.max(0, droits - decote);
+  const theorique = euros(Math.max(0, parametres.decote[foyer] - droits * parametres.decote.taux));
+  return Math.min(droits, theorique);
 }
 
 export function impotSurLeRevenu(
@@ -255,13 +261,15 @@ export function repartir(situation: Situation): Resultat {
   const attribution = situation.attributionEnfants ?? "moitie";
   const partsFoyer = situation.parts;
   const demiParts = situation.demiPartsPropres ?? [0, 0];
-  const brutFoyer = euros(
-    appliquerDecote(
-      impotAuTauxEffectif(revenuFoyer, exoneresFoyer, partsFoyer, 2, demiParts[0] + demiParts[1], parametres),
-      "commune",
-      parametres,
-    ),
+  const avantDecoteFoyer = impotAuTauxEffectif(
+    revenuFoyer,
+    exoneresFoyer,
+    partsFoyer,
+    2,
+    demiParts[0] + demiParts[1],
+    parametres,
   );
+  const brutFoyer = euros(appliquerDecote(avantDecoteFoyer, "commune", parametres));
   const unePart: [number, number] = [0, 1].map((index) =>
     euros(
       appliquerDecote(
@@ -272,14 +280,11 @@ export function repartir(situation: Situation): Resultat {
     ),
   ) as [number, number];
   const partsIndividuelles = partsDesConjoints(partsFoyer, attribution);
-  const brutsIndividuels: [number, number] = [0, 1].map((index) =>
-    euros(
-      appliquerDecote(
-        impotAuTauxEffectif(revenus[index], exoneres[index], partsIndividuelles[index], 1, demiParts[index], parametres),
-        "seule",
-        parametres,
-      ),
-    ),
+  const avantDecoteIndividuels = [0, 1].map((index) =>
+    impotAuTauxEffectif(revenus[index], exoneres[index], partsIndividuelles[index], 1, demiParts[index], parametres),
+  ) as [number, number];
+  const brutsIndividuels = avantDecoteIndividuels.map((montant) =>
+    euros(appliquerDecote(montant, "seule", parametres)),
   ) as [number, number];
   const donsTheoriques: [number, number] = [
     reductionTheorique(a, revenus[0], parametres),
@@ -448,6 +453,13 @@ export function repartir(situation: Situation): Resultat {
     impotsAvantDons: brutsIndividuels,
     reductionsDons: reductionsDon,
     reductionsDonsTheoriques: donsTheoriques,
+    decotes: {
+      individuelles: [
+        decoteDe(avantDecoteIndividuels[0], "seule", parametres),
+        decoteDe(avantDecoteIndividuels[1], "seule", parametres),
+      ],
+      foyer: decoteDe(avantDecoteFoyer, "commune", parametres),
+    },
     impotBareme,
     revenusImposables: revenus,
     forfaitaire,
@@ -808,6 +820,7 @@ function resultatIncomplet(anneeRevenus: number): Resultat {
     impotsAvantDons: [0, 0],
     reductionsDons: [0, 0],
     reductionsDonsTheoriques: [0, 0],
+    decotes: { individuelles: [0, 0], foyer: 0 },
     impotBareme: 0,
     revenusImposables: [0, 0],
     forfaitaire: { impot: [0, 0], credit: [0, 0] },
