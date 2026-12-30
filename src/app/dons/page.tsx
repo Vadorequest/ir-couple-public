@@ -18,26 +18,29 @@ export default function PageDons() {
   return (
     <Page large titre="Tout est parti d'une question entre ma femme et moi">
       <div className={RECIT}>
-        <p>Dans l&apos;impôt que nous payons ensemble, quelle est la part de chacun ?</p>
+        <p><strong>Dans l&apos;impôt que nous payons ensemble, quelle est la part de chacun ?</strong></p>
         <p>
-          La question a l&apos;air simple. Pourtant, nous nous sommes pris la tête dessus. Nous voulions être justes
-          l&apos;un envers l&apos;autre, mais l&apos;administration ne nous y aidait pas : elle calcule un seul impôt pour
-          le foyer, sans dire qui en génère combien.
+          La question a l&apos;air simple. Pourtant, c&apos;est un véritable casse-tête.<br />
+          <br />
+          <strong>Nous voulions être justes</strong>{" "}
+          l&apos;un envers l&apos;autre, mais l&apos;administration fiscale ne nous aide pas : elle calcule un seul impôt pour
+          le foyer, sans préciser le prorata de l&apos;impôt généré par les revenus de chacun.
         </p>
         <p>
-          J&apos;ai donc fabriqué mes propres outils. Mais ils sont toujours restés approximatifs, parce que la fiscalité
-          française est complexe et qu&apos;elle change souvent.
+          Rapidement, j&apos;ai constaté que si l&apos;on choisissait la solution de facilité (moitié-moitié) pour diviser par deux notre impôt, cela serait profondément injuste envers elle, qui gagnait alors moins que moi.
         </p>
         <p>
-          Un jour, j&apos;ai décidé de prendre le sujet au sérieux. J&apos;ai construit IR Couple pour nous, puis je
-          l&apos;ai mis à la disposition de tous les couples qui se posent la même question.
+          Un jour, j&apos;ai décidé de prendre le sujet au sérieux. J&apos;ai construit IR Couple pour nous, puis j&apos;ai décidé de le rendre public, pour tous les couples qui se posent la même question.
         </p>
         <p>
-          Il est gratuit, parce que je suis passionné d&apos;open source et que je crois ce type d&apos;outil
-          d&apos;intérêt général. Il touche à l&apos;égalité entre les femmes et les hommes, et à l&apos;émancipation des
-          femmes : dans 73 % des couples composés d&apos;une femme et d&apos;un homme, c&apos;est l&apos;homme qui gagne le
+          Il est également gratuit, car je suis passionné d&apos;open source et que je considère que ce type d&apos;outil
+          relève de <strong>l&apos;intérêt général</strong>.
+        </p>
+        <p>Il touche notamment à l&apos;égalité entre les genres, et à l&apos;émancipation financière des
+          femmes. <br />
+          En effet, dans 73 % des couples composés d&apos;une femme et d&apos;un homme, c&apos;est l&apos;homme qui gagne le
           plus (<Lien href={ECART_DE_REVENUS}>source : Insee, 2023</Lien>). Partager l&apos;impôt à parts égales peut
-          alors faire payer à la femme plus que sa part.
+          alors faire payer à la femme plus que ce qu&apos;elle aurait payé en déclarant séparément.
         </p>
       </div>
 
@@ -46,12 +49,13 @@ export default function PageDons() {
         <div className="grid gap-5 md:grid-cols-2">
           <Carte>
             <Titre>Soutenir une association d&apos;intérêt général qui me tient à cœur</Titre>
-            <Texte>Votre don à Propulseo finance le mentorat d&apos;un jeune.</Texte>
+            <Texte>Votre don à Propulseo soutient des actions d&apos;égalité des chances pour nos jeunes.</Texte>
             <Encadre titre="Don éligible à une réduction d'impôt">
-              <p>
-                Elle peut atteindre 66 % du montant donné, selon votre situation (
-                <Lien href={REDUCTION_POUR_DON}>conditions sur Service Public</Lien>). Vous recevrez
-                automatiquement un reçu fiscal, via HelloAsso.
+              <p className="mt-2">
+                Votre réduction d&apos;impôt peut atteindre 66 % du montant donné, selon votre situation (
+                <Lien href={REDUCTION_POUR_DON}>conditions sur Service Public</Lien>).<br />
+                <br />
+                <i>Vous recevrez <strong>automatiquement un reçu fiscal</strong>, via HelloAsso.</i>
               </p>
             </Encadre>
             <div className="mt-auto flex pt-2">
@@ -60,9 +64,13 @@ export default function PageDons() {
           </Carte>
           <Carte>
             <Titre>Me soutenir à titre personnel</Titre>
-            <Texte>Votre don soutient le temps que je consacre à IR Couple.</Texte>
+            <Texte>Votre don soutient le temps que je consacre à mes divers projets d&apos;intérêt public.</Texte>
             <Encadre titre="Don non éligible à une réduction d'impôt">
-              <p>Il passe par GitHub Sponsors, qui demande un compte GitHub.</p>
+              <p className="mt-2">
+                Il passe par GitHub Sponsors, qui nécessite de disposer d&apos;un compte GitHub.<br />
+                <br />
+                <i>Vous recevrez <strong>automatiquement un reçu fiscal</strong>, via GitHub.</i>
+              </p>
             </Encadre>
             <div className="mt-auto flex pt-2">
               <Bouton href={DON_GITHUB}>Me soutenir sur GitHub</Bouton>
@@ -77,9 +85,10 @@ export default function PageDons() {
           <div className="flex flex-col gap-5">
             <h3 className={SOUS_TITRE}>Rendre à d&apos;autres ce que j&apos;ai reçu</h3>
             <p className="text-[17px] leading-8 text-stone-800">
-              En 2010, une aide financière reçue in extremis m&apos;a permis de faire mes études.{" "}
-              <Lien href={A_PROPOS}>J&apos;en parle brièvement ici</Lien>.{" "}
-              {" "}
+              En 2010, c&apos;est grâce à une aide financière reçue in extremis que j&apos;ai pu réaliser mes études. Cet évènement a déclenché chez moi une prise de conscience sur l&apos;importance de l&apos;accès à l&apos;éducation.
+              {" "}<Lien href={A_PROPOS}>En savoir plus</Lien>.
+            </p>
+            <p className="text-[17px] leading-8 text-stone-800">
               Avec Jérémy et Maureen, nous avons cofondé l&apos;association <Lien href={PROPULSEO}>Propulseo</Lien> en 2021. Nous accompagnons
               des jeunes talentueux qui ont besoin d&apos;un petit coup de pouce : chacun rencontre un·e mentor, qui lui ouvre les portes du
               monde de l&apos;entreprise.

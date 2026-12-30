@@ -1320,7 +1320,7 @@ function Exoneres({ contexte, index, lu }: { contexte: Contexte; index: 0 | 1; l
     saisie.exoneres[index] > 0 ? (
       <>
         <ChampEuros
-          label="Versement libératoire payé (pour information)"
+          label="Versement libératoire payé"
           valeur={saisie.versementLiberatoire[index]}
           onChange={(valeur) =>
             maj({

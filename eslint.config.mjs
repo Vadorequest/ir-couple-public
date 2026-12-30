@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "public/pdf.worker.min.mjs",
+    // Copies locales de worktrees : .next et pdf.worker y échappent aux ignores racine.
+    ".claude/**",
   ]),
 ]);
 

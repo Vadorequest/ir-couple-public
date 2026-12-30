@@ -39,7 +39,7 @@ export default function Accueil() {
   return (
     <Page
       titre="Payez-vous plus que votre part de l'impôt ?"
-      chapeau="En couple, l'administration calcule un seul impôt. Elle ne vous dit pas qui devrait payer quoi et, souvent, la personne qui gagne le moins paie plus que sa part."
+      chapeau="En couple, l'administration calcule un seul impôt. Elle ne vous dit pas qui devrait payer quoi et, souvent, la personne qui gagne le moins se retrouve à payer plus que sa part."
     >
       <RelaisLien />
       <div className="flex flex-col items-start gap-3">
@@ -50,7 +50,7 @@ export default function Accueil() {
       </div>
 
       <section className="flex flex-col gap-5 pt-6">
-        <h2 className={INTERTITRE}>Diviser l&apos;impôt du foyer est-il juste ? Analysons l&apos;écart selon les situations.</h2>
+        <h2 className={INTERTITRE}>Diviser l&apos;impôt du foyer moitié-moitié, est-ce vraiment équitable ? Analysons l&apos;écart selon les situations.</h2>
         <Onglets
           nom="Cas de figure"
           onglets={[
@@ -61,8 +61,8 @@ export default function Accueil() {
                   exemple={DIFFERENTS}
                   situation={
                     <>
-                      Par exemple, {DIFFERENTS.prenoms[0]} a {formaterEuros(DIFFERENTS.revenus[0])} de revenu imposable,{" "}
-                      {DIFFERENTS.prenoms[1]} en a {formaterEuros(DIFFERENTS.revenus[1])}.
+                      Par exemple, <b>{DIFFERENTS.prenoms[0]}</b> a {formaterEuros(DIFFERENTS.revenus[0])} de revenu imposable,{" "}
+                      <b>{DIFFERENTS.prenoms[1]}</b> en a {formaterEuros(DIFFERENTS.revenus[1])}.
                     </>
                   }
                   dixAns="Presque une année de son revenu imposable."
@@ -79,36 +79,15 @@ export default function Accueil() {
                   exemple={TRES_DIFFERENTS}
                   situation={
                     <>
-                      {TRES_DIFFERENTS.prenoms[0]} a {formaterEuros(TRES_DIFFERENTS.revenus[0])} de revenu imposable,{" "}
-                      {TRES_DIFFERENTS.prenoms[1]} en a {formaterEuros(TRES_DIFFERENTS.revenus[1])}. En déclarant séparément,{" "}
-                      {TRES_DIFFERENTS.prenoms[1]} n&apos;aurait pas payé d&apos;impôt.
+                      <b>{TRES_DIFFERENTS.prenoms[0]}</b> a {formaterEuros(TRES_DIFFERENTS.revenus[0])} de revenu imposable,{" "}
+                      <b>{TRES_DIFFERENTS.prenoms[1]}</b> en a {formaterEuros(TRES_DIFFERENTS.revenus[1])}. <br />En déclarant séparément,{" "}
+                      <b>{TRES_DIFFERENTS.prenoms[1]}</b> n&apos;aurait pas payé d&apos;impôt.
                     </>
                   }
                   dixAns="Plus de trois ans et demi de son revenu imposable."
                 >
-                  Avec deux méthodes sur trois, {TRES_DIFFERENTS.prenoms[1]} ne paie rien. Le prorata des revenus lui laisse une
-                  part, parce qu&apos;il ne regarde pas l&apos;impôt que chacun aurait payé séparément.
-                </CasDeFigure>
-              ),
-            },
-            {
-              titre: "Versement libératoire",
-              contenu: (
-                <CasDeFigure
-                  exemple={VERSEMENT_LIBERATOIRE}
-                  situation={
-                    <>
-                      {VERSEMENT_LIBERATOIRE.prenoms[0]} a {formaterEuros(VERSEMENT_LIBERATOIRE.revenus[0])} de revenu imposable.{" "}
-                      {VERSEMENT_LIBERATOIRE.prenoms[1]} a une micro-entreprise, qui compte pour{" "}
-                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} après abattement. Son impôt est déjà payé chaque mois, grâce à l&apos;option du
-                      versement libératoire.
-                    </>
-                  }
-                  surcout
-                >
-                  Ces {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} ne sont pas imposés une seconde fois, mais ils augmentent
-                  le taux du couple. Déclarer ensemble coûte donc {formaterEuros(VERSEMENT_LIBERATOIRE.surcout)} de plus que
-                  séparément.
+                  Avec deux méthodes sur trois, {TRES_DIFFERENTS.prenoms[1]} ne paie rien.{" "}
+                  Toutefois, la répartition au prorata des revenus lui laisse une part à payer alors que seule, elle n&apos;aurait pas été redevable de l&apos;impôt.
                 </CasDeFigure>
               ),
             },
@@ -119,12 +98,32 @@ export default function Accueil() {
                   exemple={SIMILAIRES}
                   situation={
                     <>
-                      {SIMILAIRES.prenoms[0]} a {formaterEuros(SIMILAIRES.revenus[0])} de revenu imposable,{" "}
-                      {SIMILAIRES.prenoms[1]} en a {formaterEuros(SIMILAIRES.revenus[1])}.
+                      <b>{SIMILAIRES.prenoms[0]}</b> a {formaterEuros(SIMILAIRES.revenus[0])} de revenu imposable,{" "}
+                      <b>{SIMILAIRES.prenoms[1]}</b> en a {formaterEuros(SIMILAIRES.revenus[1])}.
                     </>
                   }
                 >
                   Même dans ce cas de figure, simplement diviser en deux n&apos;est pas juste pour {SIMILAIRES.prenoms[0]}, qui paierait plus qu&apos;en déclarant séparément.
+                </CasDeFigure>
+              ),
+            },
+            {
+              titre: "Versement libératoire",
+              contenu: (
+                <CasDeFigure
+                  exemple={VERSEMENT_LIBERATOIRE}
+                  situation={
+                    <>
+                      <b>{VERSEMENT_LIBERATOIRE.prenoms[0]}</b> a {formaterEuros(VERSEMENT_LIBERATOIRE.revenus[0])} de revenu imposable.{" "}
+                      <b>{VERSEMENT_LIBERATOIRE.prenoms[1]}</b> a une micro-entreprise. <br />Après l&apos;abattement du régime micro, ses recettes représentent{" "}
+                      {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} de revenus, qui sont exonérés grâce à l&apos;option du versement libératoire dont il bénéficie car l&apos;impôt sur le revenu de cette activité est déjà payé chaque mois au prorata de ses recettes.
+                    </>
+                  }
+                  surcout
+                >
+                  Pour bien comprendre : ces {formaterEuros(VERSEMENT_LIBERATOIRE.exoneres[1])} ne sont pas imposés une seconde fois, mais ils augmentent
+                  le taux d&apos;imposition du foyer qui s&apos;applique ici aux revenus du conjoint. Dans leur situation, déclarer ensemble coûte donc {formaterEuros(VERSEMENT_LIBERATOIRE.surcout)} de plus que
+                  séparément. Cette situation, bien que très rare, est cependant possible.
                 </CasDeFigure>
               ),
             },
@@ -177,7 +176,8 @@ function CasDeFigure({
   return (
     <article className="flex flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
       <p className="text-[15px] leading-7 text-stone-700">
-        {situation} Ensemble, leur impôt est de {formaterEuros(impot)} pour l&apos;année.
+        {situation}<br />
+        Ensemble, leur impôt est de {formaterEuros(impot)} pour l&apos;année.
       </p>
       <div className="flex flex-col gap-6">
         {prenoms.map((prenom, index) => (

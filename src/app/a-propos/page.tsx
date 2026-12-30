@@ -18,7 +18,7 @@ const LIENS = [
 
 export default function APropos() {
   return (
-    <Page titre="Bonjour, je m'appelle Ambroise Dhenain">
+    <Page large titre="Découvrir qui est derrière IR Couple">
       <div className="flex flex-col gap-5 text-[17px] leading-8 text-stone-800">
         <p>
           Je suis développeur, et passionné par ce métier depuis mon plus jeune âge. Je suis profondément convaincu que la technologie doit
@@ -31,7 +31,7 @@ export default function APropos() {
         </p>
         <p>
           J&apos;ai créé IR Couple parce que ma femme et moi en avions besoin.{" "}
-          <Lien href={DONS}>Je raconte cette histoire ici</Lien>.
+          <Lien href={DONS}>En savoir plus</Lien>.
         </p>
       </div>
       <div className="grid items-center gap-8 md:grid-cols-[2fr_3fr]">
@@ -45,8 +45,7 @@ export default function APropos() {
         <div className="flex flex-col gap-5">
           <h2 className="text-xl font-semibold tracking-tight text-stone-900">Une aide arrivée au bon moment</h2>
           <p className="text-[17px] leading-8 text-stone-800">
-            En 2010, j&apos;ai failli ne pas pouvoir faire mes études d&apos;informatique. Une aide financière est arrivée
-            in extremis.
+            En 2010, j&apos;ai failli ne pas pouvoir faire mes études d&apos;informatique, faute de moyens financiers.
           </p>
           <figure className="flex flex-col gap-3 border-l-4 border-accent pl-5">
             <blockquote className="text-lg leading-8 text-stone-900 italic">
