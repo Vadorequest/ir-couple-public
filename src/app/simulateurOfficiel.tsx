@@ -313,7 +313,7 @@ function Complements({
         {montants
           ? "Le simulateur officiel part des montants que vous avez déclarés, avant la déduction de 10 % et les abattements. Vous les trouverez sur votre déclaration des revenus. Ils servent seulement à cette comparaison."
           : obligatoire
-            ? "Pour cette année, le simulateur officiel ne calcule rien sans l'année de naissance de chacun."
+            ? "Dans votre situation, le simulateur officiel exige l'année de naissance de chacun."
             : "L'année de naissance n'est utile qu'à partir de 65 ans : elle peut donner droit à un abattement. Vous pouvez laisser ces champs vides dans les autres cas."}
       </p>
       <Colonnes prenoms={prenoms}>
