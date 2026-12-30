@@ -9,7 +9,8 @@ import {
   rattacherImagesAnciennes,
 } from "@/parcours/imagesZones";
 import { bilanDe } from "@/parcours/bilan";
-import { empreinteDe, estUnLien, lireFragment } from "@/parcours/lien";
+import { empreinteDe, estUnLien, fragmentDansLeTexte, lireLien, SANS_PARTAGE, type LienLu, type PartageLu } from "@/parcours/lien";
+import { importerPartage, type Import } from "@/parcours/partage";
 import { SAISIE_VIDE } from "@/parcours/saisie";
 import * as rangement from "@/parcours/simulations";
 import type { ACreer, Simulation } from "@/parcours/simulations";
@@ -18,6 +19,7 @@ import { CadreLien } from "./cadreLien";
 import { Accueil, NouvelleAnnee, type ACommencer, type GestesSimulation, type Mode } from "./accueil";
 import Ecran, { type EtatGarde } from "./ecran";
 import { NavigationAnnees } from "./navigationAnnees";
+import { BilanImport } from "./partager";
 import { Encadre } from "./ui";
 
 type Vue = { page: "accueil" } | { page: "nouvelle"; debut: ACommencer; retour: string | null } | { page: "simulation"; id: string };
@@ -33,6 +35,12 @@ const IMAGES_ANCIENNES = "ir-couple:images-anciennes";
 const NON_GARDEE =
   "Votre navigateur n'a pas pu enregistrer vos dernières réponses. Vous pouvez continuer, mais elles seront perdues si vous fermez cette page.";
 
+/** En octets, très au-dessus d'un partage réel : un gros fichier choisi par erreur n'est pas lu. */
+const TAILLE_MAXIMALE_FICHIER = 10_000_000;
+
+const PARTAGE_NON_GARDE =
+  "Votre navigateur n'a pas pu enregistrer toutes ces simulations. Vous pouvez les consulter, mais elles seront perdues si vous fermez cette page.";
+
 const PERDUE =
   "Cette simulation a été renommée ou supprimée dans un autre onglet. Vos dernières réponses n'ont pas été enregistrées.";
 
@@ -45,6 +53,8 @@ export default function Application() {
   /** Gardé ici, et pas dans la liste, pour la retrouver telle quelle en quittant une simulation. */
   const [replies, setReplies] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
+  /** Ce que le dernier partage reçu a ajouté. */
+  const [recu, setRecu] = useState<Import | null>(null);
   /** Change quand un autre onglet a modifié la simulation ouverte : l'écran repart de ce qui est gardé. */
   const [revision, setRevision] = useState(0);
   const courantes = useRef(simulations);
@@ -66,6 +76,7 @@ export default function Application() {
     ecrireAdresse(idDe(suivante), remplacer);
     setVue(suivante);
     affichee.current = suivante;
+    setRecu(null);
     setMessage(suivante.page === "simulation" && nonGardees.current.has(suivante.id) ? NON_GARDEE : null);
     window.scrollTo({ top: 0 });
   }, []);
@@ -197,16 +208,26 @@ export default function Application() {
     [remplacer],
   );
 
-  useEffect(() => {
-    const ouvrirLeLien = async (hash: string) => {
-      const lu = await lireFragment(hash);
-      if (window.location.hash !== hash) {
-        return;
-      }
-      retirerLienDeLAdresse(idDe(affichee.current));
+  const recevoir = useCallback(
+    (lu: LienLu | PartageLu) => {
       if ("erreur" in lu) {
         montrer({ page: "accueil" });
         setMessage(lu.erreur);
+        return;
+      }
+      if ("partage" in lu) {
+        const recus = importerPartage(
+          window.localStorage,
+          courantes.current,
+          rangement.versionsChoisies(window.localStorage),
+          lu.partage,
+        );
+        recus.nonGardees.forEach((nonGardee) => nonGardees.current.set(nonGardee, "creation"));
+        poser(recus.simulations);
+        setChoisies(recus.choisies);
+        montrer({ page: "accueil" });
+        setRecu(recus);
+        setMessage(recus.nonGardees.length > 0 ? PARTAGE_NON_GARDE : null);
         return;
       }
       const { resultat, ...contenu } = lu.contenu;
@@ -222,6 +243,18 @@ export default function Application() {
         return;
       }
       ajouter({ ...contenu, ...sauvegarde });
+    },
+    [ajouter, montrer, poser, remplacer],
+  );
+
+  useEffect(() => {
+    const ouvrirLeLien = async (hash: string) => {
+      const lu = await lireLien(hash);
+      if (window.location.hash !== hash) {
+        return;
+      }
+      retirerLienDeLAdresse(idDe(affichee.current));
+      recevoir(lu);
     };
     const ouvrirLaSimulation = (demandee: string) => {
       if (demandee === idDe(affichee.current)) {
@@ -278,7 +311,7 @@ export default function Application() {
       window.removeEventListener("hashchange", surAdresse);
       document.removeEventListener("click", surMenu, true);
     };
-  }, [ajouter, montrer, remplacer]);
+  }, [montrer, recevoir]);
 
   const images = useMemo(() => imagesDe(magasin, id ?? ""), [magasin, id]);
 
@@ -320,6 +353,10 @@ export default function Application() {
     },
     compter: (simulation) => setChoisies(rangement.choisirVersion(window.localStorage, simulation, courantes.current, choisies)),
     lienCopie: (simulation) => marquerSauvee(simulation.id),
+    ouvrirFichier: async (fichier) => {
+      const fragment = fichier.size > TAILLE_MAXIMALE_FICHIER ? null : fragmentDansLeTexte(await fichier.text());
+      recevoir(fragment === null ? { erreur: SANS_PARTAGE } : await lireLien(fragment));
+    },
   };
 
   const alerte = message ? <Encadre ton="attention">{message}</Encadre> : null;
@@ -372,6 +409,7 @@ export default function Application() {
         <h1 className="text-2xl font-semibold tracking-tight">Rééquilibrage</h1>
       </header>
       {alerte}
+      {recu ? <BilanImport recu={recu} /> : null}
       {vue.page === "simulation" ? (
         <Encadre ton="attention">Cette simulation a été supprimée dans un autre onglet.</Encadre>
       ) : null}

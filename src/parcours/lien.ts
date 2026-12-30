@@ -2,7 +2,7 @@ import { bilanDe } from "./bilan";
 import { ORDRE } from "./catalogue";
 import { reprendreSaisie } from "./memoire";
 import { ANNEES_GEREES, RIEN_DECLARE, SAISIE_VIDE, type DocumentDepose, type Saisie, type ValeurLue } from "./saisie";
-import type { ResultatSauve, Simulation } from "./simulations";
+import { cleDossier, type ResultatSauve, type Simulation } from "./simulations";
 
 /**
  * À augmenter seulement si un champ change de sens. Un champ ajouté n'en a pas besoin : absent d'un ancien
@@ -10,26 +10,123 @@ import type { ResultatSauve, Simulation } from "./simulations";
  */
 const VERSION_LIEN = 1;
 const PREFIXE = "simulation=";
+/** Le lien de partage a sa propre version : il contient toutes les simulations d'un dossier. */
+const VERSION_PARTAGE = 1;
+const PREFIXE_PARTAGE = "simulations=";
 /** Bien au-dessus d'une simulation réelle : protège d'un lien fabriqué pour saturer la mémoire. */
 const TAILLE_MAXIMALE = 500_000;
+/** Le navigateur ne garde pas plus d'environ 5 millions de caractères : aucun dossier réel ne dépasse. */
+const TAILLE_MAXIMALE_PARTAGE = 6_000_000;
 
 type Contenu = Pick<Simulation, "nom" | "nomChoisi" | "saisie" | "etape" | "validees"> & { resultat?: ResultatSauve };
 
 export type LienLu = { contenu: Contenu } | { erreur: string };
 
+export type ContenuPartage = {
+  simulations: (Contenu & Pick<Simulation, "modifieeLe">)[];
+  /** Rang des versions que comptait la vue d'ensemble. */
+  comptees: number[];
+};
+
+export type PartageLu = { partage: ContenuPartage } | { erreur: string };
+
 const ABIME = "Ce lien est incomplet ou abîmé : aucune simulation n'a pu être reprise. Vérifiez qu'il a été copié en entier.";
 const PLUS_RECENT = "Ce lien a été créé avec une version plus récente de l'outil. Rechargez la page, puis ouvrez-le à nouveau.";
 
+const COUPE =
+  "Ce lien de partage a été coupé en route : aucune simulation n'a été ajoutée. Copiez de nouveau le lien en entier. S'il est encore coupé, demandez à la personne qui vous l'a envoyé d'enregistrer un fichier de partage, puis ouvrez ce fichier en bas de cette page.";
+const PARTAGE_ABIME =
+  "Ce partage est abîmé : aucune simulation n'a été ajoutée. Demandez un nouveau lien ou un fichier de partage à la personne qui vous l'a envoyé.";
+export const SANS_PARTAGE = "Ce fichier ne contient aucune simulation. Choisissez le fichier de partage que vous avez reçu.";
+
 /** Ce qui suit le « # » de l'adresse. Le navigateur n'envoie jamais cette partie au site. */
 export async function fragmentDe(simulation: Pick<Simulation, "nom" | "nomChoisi" | "saisie" | "etape" | "validees">): Promise<string> {
+  return `${PREFIXE}${VERSION_LIEN}.${await compresser(JSON.stringify(contenuDe(simulation)))}`;
+}
+
+function contenuDe(simulation: Pick<Simulation, "nom" | "nomChoisi" | "saisie" | "etape" | "validees">): Contenu {
   const { nom, nomChoisi, etape, validees } = simulation;
-  const contenu: Contenu = { nom, nomChoisi, etape, validees, saisie: sansIdentite(simulation.saisie), resultat: resultatDe(simulation) };
-  const flux = new Blob([JSON.stringify(contenu)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-  return `${PREFIXE}${VERSION_LIEN}.${versBase64(new Uint8Array(await new Response(flux).arrayBuffer()))}`;
+  return { nom, nomChoisi, etape, validees, saisie: sansIdentite(simulation.saisie), resultat: resultatDe(simulation) };
+}
+
+/** Le contenu d'un lien de partage, avant compression : deux textes égaux donnent le même lien. */
+export function textePartage(simulations: readonly Simulation[], comptees: readonly string[]): string {
+  const partage: ContenuPartage = {
+    simulations: simulations.map((simulation) => ({ ...contenuDe(simulation), modifieeLe: simulation.modifieeLe })),
+    comptees: simulations.flatMap(({ id }, rang) => (comptees.includes(id) ? [rang] : [])),
+  };
+  return JSON.stringify(partage);
+}
+
+/** La longueur et le condensé disent, à l'ouverture, si une messagerie a coupé ou abîmé le lien. */
+export async function fragmentPartage(texte: string): Promise<string> {
+  const donnees = await compresser(texte);
+  return `${PREFIXE_PARTAGE}${VERSION_PARTAGE}.${donnees.length}.${condenser(donnees)}.${donnees}`;
 }
 
 export function estUnLien(hash: string): boolean {
-  return hash.replace(/^#/, "").startsWith(PREFIXE);
+  return hash.replace(/^#/, "").startsWith(PREFIXE) || estUnPartage(hash);
+}
+
+function estUnPartage(hash: string): boolean {
+  return hash.replace(/^#/, "").startsWith(PREFIXE_PARTAGE);
+}
+
+/** Le lien écrit dans un fichier de partage ; null s'il n'y en a pas. */
+export function fragmentDansLeTexte(texte: string): string | null {
+  return /simulations?=[\w.-]+/.exec(texte)?.[0] ?? null;
+}
+
+/** Lit un lien de sauvegarde ou un lien de partage. */
+export function lireLien(hash: string): Promise<LienLu | PartageLu> {
+  return estUnPartage(hash) ? lirePartage(hash) : lireFragment(hash);
+}
+
+export async function lirePartage(hash: string): Promise<PartageLu> {
+  const corps = hash.replace(/^#/, "").slice(PREFIXE_PARTAGE.length);
+  if (Number(/^(\d+)\./.exec(corps)?.[1]) > VERSION_PARTAGE) {
+    return { erreur: PLUS_RECENT };
+  }
+  const morceaux = /^\d+\.(\d+)\.([0-9a-z]+)\.([\w-]*)/.exec(corps);
+  if (!morceaux || morceaux[3].length < Number(morceaux[1])) {
+    return { erreur: COUPE };
+  }
+  // Une messagerie peut coller un signe à la fin de l'adresse : ce qui dépasse n'est pas lu.
+  const donnees = morceaux[3].slice(0, Number(morceaux[1]));
+  if (condenser(donnees) !== morceaux[2]) {
+    return { erreur: PARTAGE_ABIME };
+  }
+  try {
+    const brut: unknown = JSON.parse(await decompresser(depuisBase64(donnees), TAILLE_MAXIMALE_PARTAGE));
+    if (!estObjet(brut) || !Array.isArray(brut.simulations) || !Array.isArray(brut.comptees)) {
+      return { erreur: PARTAGE_ABIME };
+    }
+    const simulations: ContenuPartage["simulations"] = [];
+    // Une seule simulation illisible fait refuser tout le partage : en perdre une en silence fausserait le total.
+    for (const recue of brut.simulations as unknown[]) {
+      const lu = lireContenu(recue);
+      if ("erreur" in lu) {
+        return { erreur: lu.erreur === ABIME ? PARTAGE_ABIME : lu.erreur };
+      }
+      const { modifieeLe } = recue as Record<string, unknown>;
+      if (!estDate(modifieeLe)) {
+        return { erreur: PARTAGE_ABIME };
+      }
+      simulations.push({ ...lu.contenu, modifieeLe });
+    }
+    const dossiers = new Set(simulations.map(({ saisie }) => cleDossier(saisie)));
+    if (dossiers.size !== 1 || dossiers.has("") || !liste(parmi(...simulations.keys()))(brut.comptees)) {
+      return { erreur: PARTAGE_ABIME };
+    }
+    return { partage: { simulations, comptees: brut.comptees } };
+  } catch {
+    return { erreur: PARTAGE_ABIME };
+  }
+}
+
+/** Une simulation d'une ancienne version de l'outil peut ne pas avoir de date. */
+function estDate(valeur: unknown): valeur is string {
+  return valeur === "" || (typeof valeur === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(valeur) && !Number.isNaN(Date.parse(valeur)));
 }
 
 export async function lireFragment(hash: string): Promise<LienLu> {
@@ -41,7 +138,14 @@ export async function lireFragment(hash: string): Promise<LienLu> {
     return { erreur: PLUS_RECENT };
   }
   try {
-    const brut: unknown = JSON.parse(await decompresser(depuisBase64(morceaux[2])));
+    return lireContenu(JSON.parse(await decompresser(depuisBase64(morceaux[2]), TAILLE_MAXIMALE)));
+  } catch {
+    return { erreur: ABIME };
+  }
+}
+
+function lireContenu(brut: unknown): LienLu {
+  try {
     if (estObjet(brut) && estObjet(brut.saisie) && Number(brut.saisie.annee) > ANNEES_GEREES[ANNEES_GEREES.length - 1]) {
       return { erreur: PLUS_RECENT };
     }
@@ -151,6 +255,11 @@ function condenser(texte: string): string {
 
 /* Compression */
 
+async function compresser(texte: string): Promise<string> {
+  const flux = new Blob([texte]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return versBase64(new Uint8Array(await new Response(flux).arrayBuffer()));
+}
+
 function versBase64(octets: Uint8Array): string {
   let binaire = "";
   octets.forEach((octet) => {
@@ -163,7 +272,7 @@ function depuisBase64(texte: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(texte.replaceAll("-", "+").replaceAll("_", "/")), (lettre) => lettre.charCodeAt(0));
 }
 
-async function decompresser(octets: Uint8Array<ArrayBuffer>): Promise<string> {
+async function decompresser(octets: Uint8Array<ArrayBuffer>, tailleMaximale: number): Promise<string> {
   const lecteur = new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
   const decodeur = new TextDecoder("utf-8", { fatal: true });
   let texte = "";
@@ -173,7 +282,7 @@ async function decompresser(octets: Uint8Array<ArrayBuffer>): Promise<string> {
       return texte + decodeur.decode();
     }
     texte += decodeur.decode(value, { stream: true });
-    if (texte.length > TAILLE_MAXIMALE) {
+    if (texte.length > tailleMaximale) {
       await lecteur.cancel();
       throw new Error("lien trop grand");
     }

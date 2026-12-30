@@ -123,7 +123,7 @@ function ecrire(stockage: Stockage, simulation: Simulation): boolean {
 }
 
 export type ACreer = Pick<Simulation, "saisie" | "etape" | "validees"> &
-  Partial<Pick<Simulation, "nom" | "nomChoisi" | "empreinteSauvee" | "resultatSauve">>;
+  Partial<Pick<Simulation, "nom" | "nomChoisi" | "modifieeLe" | "empreinteSauvee" | "resultatSauve">>;
 
 /** Range une nouvelle simulation sous un nom libre. `gardee` est faux si le navigateur refuse l'écriture. */
 export function creer(stockage: Stockage, contenu: ACreer): { simulation: Simulation; gardee: boolean } {
@@ -133,7 +133,7 @@ export function creer(stockage: Stockage, contenu: ACreer): { simulation: Simula
     id: nouvelId(),
     nom: nomLibre(contenu.nom ?? nomPropose(contenu.saisie) ?? SANS_NOM, nomsPris(stockage)),
     nomChoisi: contenu.nomChoisi ?? false,
-    modifieeLe: new Date().toISOString(),
+    modifieeLe: contenu.modifieeLe ?? new Date().toISOString(),
   };
   return { simulation, gardee: ecrire(stockage, simulation) };
 }

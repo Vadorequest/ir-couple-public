@@ -36,10 +36,15 @@ export function useFragment(simulation: Simulation): string | null {
   return pret?.pour === simulation ? pret.fragment : null;
 }
 
+/** L'adresse complète, à copier ou à écrire dans un fichier de partage. */
+export function lienDe(fragment: string): string {
+  return `${window.location.origin}${window.location.pathname}#${fragment}`;
+}
+
 /** Faux si le navigateur refuse la copie. */
 export async function copierLeLien(fragment: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}#${fragment}`);
+    await navigator.clipboard.writeText(lienDe(fragment));
     return true;
   } catch {
     return false;

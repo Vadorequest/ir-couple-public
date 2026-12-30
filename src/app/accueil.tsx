@@ -10,6 +10,7 @@ import { adresseDe } from "./adresse";
 import { AvertissementLien, copierLeLien, lienPossible, useFragment } from "./cadreLien";
 import { MethodesDeLAnnee, VueDEnsemble } from "./comparatif";
 import { ChoixDuMode, Introduction } from "./etapes";
+import { OuvrirUnPartage, PartagerDossier } from "./partager";
 import { AvecConfirmation, BoutonReplier, Carte, Encadre, Jauge, Texte, Titre } from "./ui";
 
 export type Mode = "documents" | "manuel";
@@ -23,6 +24,8 @@ export type GestesSimulation = {
   /** Compte cette version dans le total de son année. */
   compter: (simulation: Simulation) => void;
   lienCopie: (simulation: Simulation) => void;
+  /** Reprend les simulations d'un fichier de partage. */
+  ouvrirFichier: (fichier: File) => Promise<void>;
 };
 
 /** Les blocs que le couple a repliés, et de quoi en replier ou en déplier plusieurs. */
@@ -52,7 +55,12 @@ export function Accueil({
 }) {
   const dossiers = useMemo(() => dossiersDe(simulations), [simulations]);
   if (simulations.length === 0) {
-    return <Introduction choisir={commencer} />;
+    return (
+      <>
+        <Introduction choisir={commencer} />
+        <OuvrirUnPartage ouvrir={gestes.ouvrirFichier} />
+      </>
+    );
   }
   return (
     <>
@@ -72,6 +80,7 @@ export function Accueil({
         <Texte>Une simulation porte sur une seule année de revenus.</Texte>
         <ChoixDuMode choisir={commencer} />
       </Carte>
+      <OuvrirUnPartage ouvrir={gestes.ouvrirFichier} />
       <p className="text-sm leading-6 text-stone-500">
         Vos simulations restent dans ce navigateur. Rien n&apos;est envoyé à un serveur.
       </p>
@@ -144,7 +153,9 @@ function DossierAccueil({
   const toutReplie = repliables.every((id) => replies.has(id));
   return (
     <section className="flex flex-col gap-5">
-      <h2 className="text-2xl font-semibold tracking-tight text-stone-900">{dossier.titre}</h2>
+      <PartagerDossier dossier={dossier} choisies={choisies} lienCopie={gestes.lienCopie}>
+        <h2 className="text-2xl font-semibold tracking-tight text-stone-900">{dossier.titre}</h2>
+      </PartagerDossier>
       {prenoms && vue ? (
         <VueDEnsemble
           prenoms={prenoms}

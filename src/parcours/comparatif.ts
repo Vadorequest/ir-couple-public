@@ -80,6 +80,14 @@ function compteeParmi(versions: AnneeComptee[], choisies: readonly string[]): An
   return versions.find(({ simulation }) => choisies.includes(choixDeVersion(simulation))) ?? versions[0];
 }
 
+/** La version qui représente cette année dans la vue d'ensemble ; undefined si aucune n'est terminée. */
+export function compteeDe(dossier: Dossier, annee: number, choisies: readonly string[]): AnneeComptee | undefined {
+  const terminees = versionsDe(dossier, annee)
+    .map((version) => anneeCompteeDe(version, dossier.prenoms))
+    .filter((version) => version !== null);
+  return compteeParmi(terminees, choisies);
+}
+
 /** Le total des années terminées d'un couple ; null s'il y en a moins de deux, ou si les prénoms sont identiques. */
 export function vueEnsembleDe(dossier: Dossier, choisies: readonly string[]): VueEnsemble | null {
   const { prenoms } = dossier;
@@ -90,10 +98,7 @@ export function vueEnsembleDe(dossier: Dossier, choisies: readonly string[]): Vu
   const nonComptees: number[] = [];
   const sansBareme: number[] = [];
   for (const annee of new Set(dossier.simulations.map(({ saisie }) => saisie.annee))) {
-    const terminees = versionsDe(dossier, annee)
-      .map((version) => anneeCompteeDe(version, prenoms))
-      .filter((version) => version !== null);
-    const comptee = compteeParmi(terminees, choisies);
+    const comptee = compteeDe(dossier, annee, choisies);
     if (comptee) {
       annees.push(comptee);
     } else if (ANNEES_GEREES.some((geree) => geree === annee)) {
