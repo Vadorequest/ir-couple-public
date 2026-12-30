@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { bilanDe } from "@/parcours/bilan";
+import { bilanDe, phraseEnCours } from "@/parcours/bilan";
 import { dossiersDe, estIdentifiee, versionsDe, type Dossier, type Renommage, type Simulation } from "@/parcours/simulations";
 import { ANNEES_GEREES, type Paire } from "@/parcours/saisie";
 import { ChoixDuMode, Introduction } from "./etapes";
@@ -132,7 +132,7 @@ function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesS
         <div className="flex min-w-48 flex-1 flex-col">
           <span className="text-sm text-stone-500">{simulation.nom}</span>
           <span className="text-[15px] font-medium leading-6 text-stone-900">
-            {bilan.etat === "fini" ? bilan.phrase : `Cette simulation est en cours. Son avancement est de ${bilan.avancement} %.`}
+            {bilan.etat === "fini" ? bilan.phrase : phraseEnCours(bilan.avancement)}
           </span>
           {bilan.etat === "fini" && bilan.reserve ? (
             <span className="text-sm text-amber-800">

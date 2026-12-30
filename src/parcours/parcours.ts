@@ -621,8 +621,7 @@ export function avancementDe(saisie: Saisie, validees: ReadonlySet<Etape>) {
   // Les étapes rares ne dépendent que du document : tant qu'il n'est pas lu, on ne sait pas.
   const documentAttendu = saisie.mode !== "manuel" && saisie.avis === null;
   return tauxAvancement(
-    // L'introduction n'apporte aucune information, et une étape facultative ne manque à personne.
-    ORDRE.filter((etape) => etape !== "introduction" && !etapeParId(etape).facultative).map((id) => {
+    ORDRE.filter((etape) => !etapeParId(etape).horsAvancement).map((id) => {
       const etape = etapeParId(id);
       if ((etape.inconnu === "parts" && !partsConnues) || (etape.inconnu === "document" && documentAttendu)) {
         return { applicable: true, saisi: false, valide: false };

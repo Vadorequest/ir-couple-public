@@ -49,6 +49,13 @@ export type Bilan =
   | { etat: "fini"; resultat: Resultat; phrase: string; reserve: "fausse" | "non-controlee" | null }
   | { etat: "en-cours"; avancement: number };
 
+/** À 100 %, le couple n'a pas encore vu son résultat, mais il ne lui manque aucune réponse. */
+export function phraseEnCours(avancement: number): string {
+  return avancement === 100
+    ? "Vos réponses sont complètes. Reprenez cette simulation pour voir le résultat."
+    : `Cette simulation est en cours. Son avancement est de ${avancement} %.`;
+}
+
 export function bilanDe({ saisie, validees }: Pick<Simulation, "saisie" | "validees">): Bilan {
   const vues = new Set(validees);
   const atteint = plusLoinDe(saisie, vues) >= etapesDe(saisie).indexOf("repartition");

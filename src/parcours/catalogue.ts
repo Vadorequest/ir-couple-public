@@ -136,8 +136,8 @@ export type DefinitionEtape = {
   visible?: (saisie: Saisie) => boolean;
   /** Inconnue tant que le document n'est pas lu (ou, pour les parts, tant qu'elles ne sont pas confirmées). */
   inconnu?: "parts" | "document";
-  /** Vrai si l'étape ne compte pas dans l'avancement : la simulation est complète sans elle. */
-  facultative?: boolean;
+  /** Vrai si l'étape ne compte pas dans l'avancement : elle ne pose aucune question nécessaire au résultat. */
+  horsAvancement?: boolean;
   composant: Composant;
   recap: Recap | null;
   /** Rang dans « Vos réponses ». L'ordre des étapes à l'écran n'est pas celui du récapitulatif. */
@@ -571,6 +571,7 @@ export const ETAPES: DefinitionEtape[] = [
   {
     id: "introduction",
     titre: "Introduction",
+    horsAvancement: true,
     composant: "introduction",
     recap: null,
     blocage: "introduction",
@@ -673,7 +674,7 @@ export const ETAPES: DefinitionEtape[] = [
   {
     id: "anterieurs",
     titre: "Rééquilibrages antérieurs",
-    facultative: true,
+    horsAvancement: true,
     composant: "anterieurs",
     recap: "anterieurs",
     recapRang: 170,
@@ -683,6 +684,7 @@ export const ETAPES: DefinitionEtape[] = [
   {
     id: "repartition",
     titre: "Répartition",
+    horsAvancement: true,
     composant: "repartition",
     recap: null,
     blocage: null,
@@ -691,7 +693,7 @@ export const ETAPES: DefinitionEtape[] = [
   {
     id: "simulateurOfficiel",
     titre: "Comparer avec le Simulateur officiel des Impôts",
-    facultative: true,
+    horsAvancement: true,
     composant: "simulateurOfficiel",
     recap: null,
     blocage: null,
@@ -700,6 +702,7 @@ export const ETAPES: DefinitionEtape[] = [
   {
     id: "verification",
     titre: "Vérification complémentaire",
+    horsAvancement: true,
     composant: "verification",
     recap: null,
     blocage: null,
