@@ -12,6 +12,7 @@ import { bilanDe } from "@/parcours/bilan";
 import { empreinteDe, estUnLien, fragmentDansLeTexte, lireLien, SANS_PARTAGE, type LienLu, type PartageLu } from "@/parcours/lien";
 import { importerPartage, type Import } from "@/parcours/partage";
 import { ANNEES_GEREES, SAISIE_VIDE } from "@/parcours/saisie";
+import { etapePourComparer, type Etape } from "@/parcours/parcours";
 import * as rangement from "@/parcours/simulations";
 import type { ACreer, Simulation } from "@/parcours/simulations";
 import { ecrireAdresse, garderEtatDeNext, idDansLAdresse, retirerLienDeLAdresse } from "./adresse";
@@ -62,6 +63,8 @@ export default function Application() {
   /** Simulations dont le navigateur a refusé la création, ou la dernière écriture : la page est seule à les connaître. */
   const nonGardees = useRef(new Map<string, "creation" | "ecriture">());
   const affichee = useRef(vue);
+  /** L'étape que le couple compare, quand la simulation ouverte n'a pas pu la montrer : l'année suivante la retrouve. */
+  const etapeComparee = useRef<{ repli: Etape; voulue: Etape } | null>(null);
   const dejaAffichee = useRef(false);
   const adresseSuivie = useRef(false);
 
@@ -77,6 +80,7 @@ export default function Application() {
     ecrireAdresse(idDe(suivante), remplacer);
     setVue(suivante);
     affichee.current = suivante;
+    etapeComparee.current = null;
     setRecu(null);
     setMessage(suivante.page === "simulation" && nonGardees.current.has(suivante.id) ? NON_GARDEE : null);
     window.scrollTo({ top: 0 });
@@ -144,6 +148,9 @@ export default function Application() {
       const actuelle = courantes.current.find((simulation) => simulation.id === id);
       if (!actuelle) {
         return;
+      }
+      if (etat.etape !== actuelle.etape) {
+        etapeComparee.current = null;
       }
       const modifiee = {
         ...actuelle,
@@ -363,6 +370,22 @@ export default function Application() {
     },
   };
 
+  /** Passe à une autre année, ou à une autre version, en restant sur l'étape affichée. */
+  function comparer(quittee: Simulation, cible: Simulation) {
+    const enCours = etapeComparee.current;
+    const voulue = enCours?.repli === quittee.etape ? enCours.voulue : quittee.etape;
+    const etape = etapePourComparer(cible, voulue);
+    if (etape !== cible.etape) {
+      const deplacee = { ...cible, etape };
+      if (rangement.mettreAJour(window.localStorage, deplacee) === "gardee") {
+        nonGardees.current.delete(cible.id);
+      }
+      remplacer(deplacee);
+    }
+    gestes.ouvrir(cible);
+    etapeComparee.current = etape === voulue ? null : { repli: etape, voulue };
+  }
+
   /** Mène à la simulation du même couple pour cette année, ou à sa création ; null si ce n'est pas possible. */
   function versAnnee({ id: quittee, saisie }: Simulation, annee: number): VersAnnee | null {
     const versions = rangement.versionsDuCouple(simulations, saisie, annee);
@@ -398,6 +421,7 @@ export default function Application() {
               simulation={ouverte}
               simulations={simulations}
               gestes={gestes}
+              comparer={(cible) => comparer(ouverte, cible)}
               preparer={(debut) => montrer({ page: "nouvelle", debut, retour: ouverte.id })}
               accueil={() => montrer({ page: "accueil" })}
             />

@@ -470,6 +470,18 @@ export function plusLoinDe(saisie: Saisie, validees: ReadonlySet<Etape>): number
   return Math.max(0, ...etapesDe(saisie).map((etape, rang) => (validees.has(etape) ? rang + 1 : 0)));
 }
 
+/**
+ * L'étape à ouvrir pour comparer une autre simulation à celle affichée : la même, si elle y est accessible.
+ * Une étape que ce foyer ne parcourt pas laisse place à la précédente, puis à la dernière étape accessible.
+ */
+export function etapePourComparer({ saisie, validees }: { saisie: Saisie; validees: readonly Etape[] }, voulue: Etape): Etape {
+  const etapes = etapesDe(saisie);
+  // L'introduction ne se compare pas : elle ne remplace jamais une autre étape.
+  const avant = etapes.filter((etape) => etape !== "introduction" && ORDRE.indexOf(etape) <= ORDRE.indexOf(voulue)).at(-1);
+  const proche = voulue === "introduction" ? voulue : (avant ?? "declarants");
+  return etapes[Math.min(etapes.indexOf(proche), plusLoinDe(saisie, new Set(validees)))];
+}
+
 /** La première étape, avant `etape`, qui n'est pas réglée. */
 export function premiereEtapeOuverte(saisie: Saisie, jusqua: Etape): Etape | null {
   for (const etape of etapesDe(saisie)) {

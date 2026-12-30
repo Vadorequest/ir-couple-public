@@ -13,12 +13,15 @@ export function NavigationAnnees({
   simulation,
   simulations,
   gestes,
+  comparer,
   preparer,
   accueil,
 }: {
   simulation: Simulation;
   simulations: Simulation[];
   gestes: Pick<GestesSimulation, "ouvrir" | "renommer">;
+  /** Ouvre une autre année, ou une autre version, sur l'étape affichée. */
+  comparer: (cible: Simulation) => void;
   preparer: (debut: ACommencer) => void;
   accueil: () => void;
 }) {
@@ -34,7 +37,7 @@ export function NavigationAnnees({
   function aller(cible: number) {
     const [version] = dossier ? versionsDe(dossier, cible) : [];
     if (version) {
-      gestes.ouvrir(version);
+      comparer(version);
     } else if (prenoms) {
       preparer({ prenoms, annee: cible });
     }
@@ -139,7 +142,7 @@ export function NavigationAnnees({
                 onChange={(event) => {
                   const choisie = versions.find(({ id }) => id === event.target.value);
                   if (choisie) {
-                    gestes.ouvrir(choisie);
+                    comparer(choisie);
                   }
                 }}
               >
