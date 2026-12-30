@@ -9,6 +9,9 @@ export type RepartitionRetenue =
 /** Que faire du surcoût de la déclaration commune avant que la méthode répartisse le reste. */
 export type ChoixSurcout = "methode" | "quiALesRevenusExoneres" | "lAutre" | "moitie";
 
+/** Que faire quand la moitié de l'économie dépasse l'impôt hors couple de l'un des deux. */
+export type ChoixPartageBonus = "partAZero" | "toutPartager";
+
 export type Conjoint = {
   revenu: number;
   prelevementALaSource: number;
@@ -52,6 +55,7 @@ export type Situation = {
   avance?: { montant: number; compte: "commun" | 0 | 1 };
   /** Que faire du surcoût avant la méthode. Défaut : la méthode répartit tout. */
   choixSurcout?: ChoixSurcout;
+  choixPartageBonus?: ChoixPartageBonus;
   /**
    * Prélèvements sociaux déjà pris par la banque sur un autre compte que celui du titulaire.
    * `dus` s'ajoute à ce que le titulaire doit, `payes` à ce que l'autre a déjà réglé.
@@ -73,6 +77,19 @@ export type Justification = {
   libelle: string;
   lignes: LigneJustification[];
   montantEuros: number;
+};
+
+export type PartageBonus = {
+  choix: ChoixPartageBonus;
+  economie: number;
+  /** Qui n'a pas assez d'impôt hors couple pour recevoir sa moitié de l'économie, et recevrait donc le complément. */
+  beneficiaire: 0 | 1;
+  /** Ce que l'autre lui donnerait pour que l'économie soit coupée en deux. */
+  complement: number;
+  /** Parts quand aucune ne prend le signe contraire du total. */
+  partsLimitees: [number, number];
+  /** Parts quand toute l'économie est coupée en deux. */
+  partsPartagees: [number, number];
 };
 
 /** Ce qu'un conjoint devrait verser à l'autre. */
@@ -106,6 +123,8 @@ export type Resultat = {
     /** Montant ajouté à chaque part. Zéro quand la méthode répartit tout. */
     applique: [number, number];
   };
+  /** Le bonus partagé donnerait des parts de signes opposés ; null quand ce n'est pas le cas. */
+  partageBonus: PartageBonus | null;
   prelevementsSociaux: [number, number];
   /** Part de ces prélèvements déjà payée sur le compte de l'autre ou sur le compte joint. */
   prelevementsDejaPayes: [number, number];
@@ -358,11 +377,11 @@ export function repartir(situation: Situation): Resultat {
   const prorataDesRevenus = avecSurcout(partsEntieres(revenus, base));
   const prorataDeLImpotIndividuel = avecSurcout(partsEntieres(impotsIndividuels, base));
   const bonus = sommeSeuls - base;
+  const partageBonus = partageBonusDe(impotsIndividuels, bonus, base, situation.choixPartageBonus ?? "partAZero");
   const bonusPartage = avecSurcout(
-    ajusterAuTotal(
-      [euros(impotsIndividuels[0] - bonus / 2), euros(impotsIndividuels[1] - bonus / 2)],
-      base,
-    ),
+    partageBonus?.choix === "toutPartager"
+      ? partageBonus.partsPartagees
+      : ajusterAuTotal(moitiesRetirees(impotsIndividuels, bonus), base),
   );
 
   const partsJustes = {
@@ -433,6 +452,7 @@ export function repartir(situation: Situation): Resultat {
     revenusImposables: revenus,
     forfaitaire,
     surcout: { montant: montantSurcout, parDeclarant: surcoutParDeclarant, choix: choixSurcout, applique },
+    partageBonus,
     prelevementsSociaux: prelevementsSociaux.map((valeur) => euros(valeur)) as [number, number],
     prelevementsDejaPayes: [euros(dejaPris.payes[0]), euros(dejaPris.payes[1])],
     partsJustes,
@@ -687,11 +707,42 @@ function partsDesConjoints(
   return [1, 1];
 }
 
+function moitiesRetirees(impots: [number, number], bonus: number): [number, number] {
+  return [euros(impots[0] - bonus / 2), euros(impots[1] - bonus / 2)];
+}
+
+/** Les deux façons de partager l'économie, seulement quand elles donnent un résultat différent. */
+function partageBonusDe(
+  impots: [number, number],
+  bonus: number,
+  total: number,
+  choix: ChoixPartageBonus,
+): PartageBonus | null {
+  const parts = moitiesRetirees(impots, bonus);
+  const beneficiaire = parts[0] < parts[1] ? 0 : 1;
+  const autre = beneficiaire === 0 ? 1 : 0;
+  if (parts[beneficiaire] >= 0 || parts[autre] <= 0) {
+    return null;
+  }
+  // Arrondi comme la moitié affichée, pour que le texte tombe juste ; l'euro d'arrondi va à l'autre.
+  parts[beneficiaire] = -euros(bonus / 2 - impots[beneficiaire]);
+  parts[autre] = total - parts[beneficiaire];
+  const partsLimitees = ajusterAuTotal(parts, total);
+  return {
+    choix,
+    economie: bonus,
+    beneficiaire,
+    complement: parts[autre] - partsLimitees[autre],
+    partsLimitees,
+    partsPartagees: parts,
+  };
+}
+
 /** Ajuste au total sans qu'une part prenne le signe contraire de ce total. */
 function ajusterAuTotal(parts: [number, number], total: number): [number, number] {
   if (total < 0) {
     const [un, deux] = ajusterAuTotal([-parts[0], -parts[1]], -total);
-    return [-un, -deux];
+    return [0 - un, 0 - deux];
   }
   let [gauche, droite] = parts;
   if (gauche < 0) {
@@ -758,6 +809,7 @@ function resultatIncomplet(anneeRevenus: number): Resultat {
     revenusImposables: [0, 0],
     forfaitaire: { impot: [0, 0], credit: [0, 0] },
     surcout: { montant: 0, parDeclarant: [0, 0], choix: "methode", applique: [0, 0] },
+    partageBonus: null,
     prelevementsSociaux: [0, 0],
     prelevementsDejaPayes: [0, 0],
     partsJustes: {

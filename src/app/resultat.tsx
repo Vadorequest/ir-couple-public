@@ -3,11 +3,11 @@
 import { useState } from "react";
 import type { Anomalie } from "@/repartition/anomalies";
 import { formaterEuros } from "@/repartition/euros";
-import { phraseHorsSurcout, type Explication } from "@/repartition/expliquer";
+import { phraseHorsSurcout, textesPartageBonus, type Explication } from "@/repartition/expliquer";
 import { TITRES, type Etape } from "@/parcours/parcours";
 import { decouperSommes } from "@/parcours/origine";
 import type { Paire, ValeurLue } from "@/parcours/saisie";
-import { appliquerChoixSurcout, type ChoixSurcout, type RepartitionRetenue } from "@/repartition/repartir";
+import { appliquerChoixSurcout, type ChoixPartageBonus, type ChoixSurcout, type PartageBonus, type RepartitionRetenue } from "@/repartition/repartir";
 import { Barre, Carte, ChiffreCite, Encadre, PhraseCitee, Texte, Titre, pointFinal, type ContexteSource } from "./ui";
 
 export function Repartition({
@@ -19,6 +19,8 @@ export function Repartition({
   impotHorsSurcout,
   exoneres,
   choisirSurcout,
+  partageBonus,
+  choisirPartageBonus,
   ouvrir,
   retour,
   continuer,
@@ -34,6 +36,8 @@ export function Repartition({
   impotHorsSurcout: number;
   exoneres: Paire<number>;
   choisirSurcout: (choix: ChoixSurcout) => void;
+  partageBonus: PartageBonus | null;
+  choisirPartageBonus: (choix: ChoixPartageBonus) => void;
   ouvrir: (etape: Etape) => void;
   retour: () => void;
   continuer: () => void;
@@ -109,6 +113,14 @@ export function Repartition({
 
       {surcout.montant > 0 ? (
         <ChoixDuSurcout prenoms={prenoms} surcout={surcout} impotHorsSurcout={impotHorsSurcout} exoneres={exoneres} choisir={choisirSurcout} />
+      ) : null}
+      {partageBonus ? (
+        <ChoixParticulier
+          {...textesPartageBonus(prenoms, explication.horsCouple, partageBonus)}
+          nom="choix-partage-bonus"
+          choisi={partageBonus.choix}
+          choisir={choisirPartageBonus}
+        />
       ) : null}
 
       <div className="flex flex-col gap-2">
@@ -436,25 +448,50 @@ function ChoixDuSurcout({
     },
   ];
   return (
+    <ChoixParticulier
+      nom="choix-surcout"
+      titre="La déclaration commune vous coûte plus cher"
+      texte={`Ce surcoût de ${formaterEuros(surcout.montant)} vient des revenus exonérés de votre foyer. Ces revenus ne sont pas imposés. Ils fixent pourtant le taux du foyer. Ce taux s'applique ensuite à tous les revenus imposables. Choisissez qui porte ce surcoût.`}
+      options={options}
+      choisi={surcout.choix}
+      choisir={choisir}
+    />
+  );
+}
+
+/** Une question propre à certains foyers, posée avant le choix de la méthode. */
+function ChoixParticulier<T extends string>({
+  nom,
+  titre,
+  texte,
+  options,
+  choisi,
+  choisir,
+}: {
+  nom: string;
+  titre: string;
+  texte: string;
+  options: { id: T; titre?: string; libelle: string }[];
+  choisi: T;
+  choisir: (choix: T) => void;
+}) {
+  return (
     <fieldset className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
-      <legend className="text-base font-semibold">
-        La déclaration commune vous coûte plus cher
-      </legend>
-      <p className="text-sm leading-6">
-        Ce surcoût de {formaterEuros(surcout.montant)} vient des revenus exonérés de votre foyer. Ces revenus
-        ne sont pas imposés. Ils fixent pourtant le taux du foyer. Ce taux s&apos;applique ensuite à tous les
-        revenus imposables. Choisissez qui porte ce surcoût.
-      </p>
+      <legend className="text-base font-semibold">{titre}</legend>
+      <p className="text-sm leading-6">{texte}</p>
       {options.map((option) => (
-        <label key={option.id} className="flex items-start gap-3 text-sm font-medium">
+        <label key={option.id} className={`flex items-start gap-3 text-sm ${option.titre ? "leading-6" : "font-medium"}`}>
           <input
             type="radio"
-            name="choix-surcout"
-            className="mt-1 h-4 w-4 accent-[#1f4b45]"
-            checked={surcout.choix === option.id}
+            name={nom}
+            className="mt-1 h-4 w-4 shrink-0 accent-[#1f4b45]"
+            checked={choisi === option.id}
             onChange={() => choisir(option.id)}
           />
-          <span>{option.libelle}</span>
+          <span>
+            {option.titre ? <strong className="font-semibold">{option.titre} </strong> : null}
+            {option.libelle}
+          </span>
         </label>
       ))}
     </fieldset>

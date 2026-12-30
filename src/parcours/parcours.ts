@@ -507,6 +507,7 @@ export function situationDe(saisie: Saisie, methode: RepartitionRetenue = saisie
         ? { montant: saisie.avance, compte: saisie.compteAvance }
         : undefined,
     choixSurcout: saisie.choixSurcout,
+    choixPartageBonus: saisie.choixPartageBonus,
     reequilibragesAnterieurs: saisie.reequilibragesAnterieurs,
     prelevementsDejaPris: prelevementsDejaPrisDe(
       saisie.capitauxMobiliersPostes.map((poste) => ({

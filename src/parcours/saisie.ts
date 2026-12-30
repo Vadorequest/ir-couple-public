@@ -1,5 +1,5 @@
 import type { AvisLu, ModeleDocument, PersonneRelevee, VersementLu, ZoneSource } from "@/repartition/lireDocument";
-import type { ChoixSurcout, EnfantsACharge, RepartitionRetenue } from "@/repartition/repartir";
+import type { ChoixPartageBonus, ChoixSurcout, EnfantsACharge, RepartitionRetenue } from "@/repartition/repartir";
 import { MONTANTS, montantsLus, poserParts } from "./catalogue";
 
 export type Paire<T> = [T, T];
@@ -166,6 +166,8 @@ export type Saisie = {
   /** Somme des versements que la déclaration détaille par organisme ; 0 si elle n'en détaille aucun. */
   versementsDeclares: number;
   choixSurcout: ChoixSurcout;
+  /** Partage de l'économie quand sa moitié dépasse l'impôt hors couple de l'un des deux. */
+  choixPartageBonus: ChoixPartageBonus;
   pas: number;
   pasParts: Paire<string>;
   acomptes: number;
@@ -232,6 +234,7 @@ export const SAISIE_VIDE: Saisie = {
   capitauxMobiliersPostes: [],
   versementsDeclares: 0,
   choixSurcout: "methode",
+  choixPartageBonus: "partAZero",
   pas: 0,
   pasParts: ["", ""],
   acomptes: 0,
@@ -384,6 +387,7 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
       soldeSociaux: valeurDe(avis, "Solde des prélèvements sociaux")?.valeur ?? null,
       donDifficulteReleveParts: null,
       choixSurcout: "methode",
+      choixPartageBonus: "partAZero",
       avance,
       compte: null,
       compteAvance: null,

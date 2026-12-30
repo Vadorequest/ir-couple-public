@@ -5,6 +5,8 @@ import {
   appliquerChoixSurcout,
   repartir,
   versementSigne,
+  type ChoixPartageBonus,
+  type PartageBonus,
   type RepartitionRetenue,
   type Resultat,
   type Situation,
@@ -81,12 +83,23 @@ function pourcent(part: number, total: number): string {
 
 
 
-function comparerAuHorsCouple(prenom: string, part: number, seul: number): string {
+function comparerAuHorsCouple(
+  prenom: string,
+  part: number,
+  seul: number,
+  reverse: { montant: number; a: string } | null = null,
+): string {
+  if (part <= -1) {
+    return `${prenom} ne paierait pas d'impôt et recevrait ${formaterEuros(-part)}. En déclarant séparément, ${prenom} aurait payé ${formaterEuros(seul)} d'impôt.`;
+  }
   const ecart = part - seul;
   if (Math.abs(ecart) < 1) {
     return `${prenom} paierait ${formaterEuros(part)} d'impôt, autant qu'en déclarant séparément.`;
   }
-  return `${prenom} paierait ${formaterEuros(part)} d'impôt, soit ${formaterEuros(Math.abs(ecart))} de ${
+  const paiement = reverse
+    ? `${formaterEuros(part - reverse.montant)} d'impôt et reverserait ${formaterEuros(reverse.montant)} à ${reverse.a}`
+    : `${formaterEuros(part)} d'impôt`;
+  return `${prenom} paierait ${paiement}, soit ${formaterEuros(Math.abs(ecart))} de ${
     ecart > 0 ? "plus" : "moins"
   } qu'en déclarant séparément.`;
 }
@@ -144,10 +157,16 @@ export function expliquer(entree: EntreeExplication): Explication {
         ? [partsJustes[0] - resultat.surcout.applique[0], partsJustes[1] - resultat.surcout.applique[1]]
         : partsJustes,
       revenus,
+      partageBonus: resultat.partageBonus,
       surcoutPhrase: isole
         ? `${prenoms[0]} porte ${formaterEuros(resultat.surcout.applique[0])} de ce surcoût, et ${prenoms[1]} ${formaterEuros(resultat.surcout.applique[1])}.`
         : undefined,
     });
+    const partage = id === "bonusPartage" ? resultat.partageBonus : null;
+    const reversePar = (index: 0 | 1) =>
+      partage?.choix === "toutPartager" && index !== partage.beneficiaire
+        ? { montant: partage.complement, a: prenoms[partage.beneficiaire] }
+        : null;
     return {
       id,
       ...METHODES[id],
@@ -158,8 +177,8 @@ export function expliquer(entree: EntreeExplication): Explication {
       origineVersement: origineVersement(prenoms, situation, calcul, partsJustes),
       ...textes,
       horsCouple: [
-        comparerAuHorsCouple(prenoms[0], partsJustes[0], seuls[0]),
-        comparerAuHorsCouple(prenoms[1], partsJustes[1], seuls[1]),
+        comparerAuHorsCouple(prenoms[0], partsJustes[0], seuls[0], reversePar(0)),
+        comparerAuHorsCouple(prenoms[1], partsJustes[1], seuls[1], reversePar(1)),
       ],
       comparaison:
         id === choisie ? null : comparer(prenoms, calcul.reequilibrage, retenueCalcul.reequilibrage, resultat.reequilibragesAnterieurs.some((montant) => montant > 0)),
@@ -187,10 +206,15 @@ function origineVersement(
   parts: Paire<number>,
 ): string | null {
   const { de, montantEuros } = calcul.reequilibrage;
+  const prenom = prenoms[de];
+  const tableau = "Le tableau « Le rééquilibrage », dans le détail du calcul, les donne un par un.";
+  const partage = calcul.repartitionRetenue === "bonusPartage" ? calcul.partageBonus : null;
+  if (montantEuros > 0 && partage?.choix === "toutPartager" && partage.beneficiaire === de) {
+    return `Le partage de l'économie donne ${formaterEuros(partage.complement)} à ${prenom}, et ce versement en tient déjà compte. Il vient des autres montants que chacun a payés, reçus ou doit encore. ${tableau}`;
+  }
   if (montantEuros === 0 || parts[de] !== 0) {
     return null;
   }
-  const prenom = prenoms[de];
   const debut = `Ce versement n'est pas une part d'impôt : celle qui revient à ${prenom} est de ${formaterEuros(0)}.`;
   const conjoint = situation.conjoints[de];
   const paye =
@@ -207,7 +231,7 @@ function origineVersement(
     const avant = enTrop === 0 ? `${prenom} n'avait rien payé en trop` : `${prenom} avait payé ${formaterEuros(enTrop)} en trop`;
     return `${debut} Il vient du remboursement de ${formaterEuros(-calcul.solde)}${avance}${compte}. ${avant}, mais a reçu ${formaterEuros(recu)}. La différence, ${formaterEuros(montantEuros)}, revient à ${prenoms[de === 0 ? 1 : 0]}.`;
   }
-  return `${debut} Il vient des autres montants que chacun a payés, reçus ou doit encore. Le tableau « Le rééquilibrage », dans le détail du calcul, les donne un par un.`;
+  return `${debut} Il vient des autres montants que chacun a payés, reçus ou doit encore. ${tableau}`;
 }
 
 /** Ce que la méthode répartit encore, une fois le surcoût attribué à part. */
@@ -249,6 +273,67 @@ export function phraseChoixSurcout(
     ? ` Vous pouvez aussi l'attribuer à ${prenoms[autreIndex]}, qui n'a pas de revenus exonérés.`
     : "";
   return `Vous pouvez choisir, plus bas, de laisser ce surcoût de ${montant} dans la méthode de répartition de l'impôt choisie. Vous pouvez l'attribuer ${qui}. ${porte}${autre} Vous pouvez aussi couper en deux ce seul surcoût. ${coupe}`;
+}
+
+function limiteDuPartage(prenoms: Paire<string>, partage: PartageBonus): string {
+  const recoit = prenoms[partage.beneficiaire];
+  const donne = prenoms[partage.beneficiaire === 0 ? 1 : 0];
+  const complement = formaterEuros(partage.complement);
+  const debut = `En déclarant séparément, ${recoit} aurait payé moins que la moitié de l'économie.`;
+  return partage.choix === "toutPartager"
+    ? `${debut} Vous avez choisi de partager toute l'économie : ${donne} reverserait ${complement} à ${recoit}, en contrepartie de la réduction obtenue sur son propre impôt.`
+    : `${debut} Les ${complement} d'économie qui manquent à ${recoit} pour atteindre cette moitié profitent à ${donne}.`;
+}
+
+export type TextesPartageBonus = {
+  titre: string;
+  texte: string;
+  /** `titre` dit le choix, `libelle` son effet. */
+  options: { id: ChoixPartageBonus; titre: string; libelle: string }[];
+};
+
+/** L'encadré qui précède les trois méthodes, quand l'économie ne se partage pas en deux d'elle-même. */
+export function textesPartageBonus(prenoms: Paire<string>, seuls: Paire<number>, partage: PartageBonus): TextesPartageBonus {
+  const { beneficiaire, partsLimitees } = partage;
+  const autre = beneficiaire === 0 ? 1 : 0;
+  const recoit = prenoms[beneficiaire];
+  const donne = prenoms[autre];
+  const complement = formaterEuros(partage.complement);
+  const seul = seuls[beneficiaire];
+  const reduction = formaterEuros(seuls[autre] - partsLimitees[autre]);
+  const rembourse = -partsLimitees[beneficiaire];
+  // Sans impôt hors couple ni remboursement, toute l'économie est du même côté.
+  const sansGain = seul === 0 && rembourse <= 0;
+  const avant = seul > 0 ? `aurait payé ${formaterEuros(seul)} d'impôt` : "n'aurait pas payé d'impôt";
+  const gain = sansGain
+    ? "et n'y gagne donc rien"
+    : rembourse > 0
+      ? `et reçoit le remboursement de ${formaterEuros(rembourse)}`
+      : `et n'en paie plus. ${recoit} y gagne donc seulement ${formaterEuros(seul)}`;
+  const partDuBeneficiaire =
+    rembourse > 0
+      ? `${recoit} reçoit le remboursement de ${formaterEuros(rembourse)}`
+      : `${recoit} ${formaterEuros(0)}${seul > 0 ? ` au lieu de ${formaterEuros(seul)}` : ""}`;
+  return {
+    titre: `${donne} profite d'une économie faite grâce à ${recoit}`,
+    texte: `Grâce à la déclaration commune avec ${recoit}, ${donne} paie ${reduction} d'impôt de moins qu'en déclarant séparément. ${recoit} ${avant}, ${gain}. Choisissez qui profite de cette économie. Votre choix ne s'applique qu'à la méthode du bonus partagé.`,
+    options: [
+      {
+        id: "partAZero",
+        titre: sansGain ? `${donne} garde toute l'économie.` : `${donne} garde toute sa réduction d'impôt.`,
+        libelle: `${donne} paie ${formaterEuros(partsLimitees[autre])} au lieu de ${formaterEuros(seuls[autre])}, et ${partDuBeneficiaire}.`,
+      },
+      {
+        id: "toutPartager",
+        titre: "L'économie est partagée en deux.",
+        libelle: `${donne} profite d'une réduction de ${reduction} sur son impôt grâce à la déclaration commune, et en reverse ${
+          sansGain
+            ? `la moitié à ${recoit}, soit ${complement}.`
+            : `${complement} à ${recoit}. Chacun gagne ainsi la moitié des ${formaterEuros(partage.economie)} économisés à deux.`
+        }`,
+      },
+    ],
+  };
 }
 
 /** « à Camille », ou « à Camille et à Dominique, au prorata de leurs revenus exonérés ». */
@@ -327,11 +412,12 @@ function textesDe(
     economie: number;
     partsJustes: Paire<number>;
     revenus: Paire<number>;
+    partageBonus: PartageBonus | null;
     surcoutPhrase?: string;
   },
 ): { principe: string; pointFort: string; limite: string } {
-  const { prenoms, seuls, economie, partsJustes, revenus, surcoutPhrase } = contexte;
-  const textes = textesDeBase(id, { prenoms, seuls, economie, partsJustes, revenus });
+  const { surcoutPhrase, ...base } = contexte;
+  const textes = textesDeBase(id, base);
   return surcoutPhrase ? { ...textes, principe: `${surcoutPhrase} ${textes.principe}` } : textes;
 }
 
@@ -343,9 +429,10 @@ function textesDeBase(
     economie: number;
     partsJustes: Paire<number>;
     revenus: Paire<number>;
+    partageBonus: PartageBonus | null;
   },
 ): { principe: string; pointFort: string; limite: string } {
-  const { prenoms, seuls, economie, partsJustes, revenus } = contexte;
+  const { prenoms, seuls, economie, partsJustes, revenus, partageBonus } = contexte;
   const sommeSeuls = seuls[0] + seuls[1];
   if (id === "prorataDeLImpotIndividuel") {
     const sansImpot = seuls.findIndex((impot) => impot === 0);
@@ -370,18 +457,24 @@ function textesDeBase(
   }
   if (id === "bonusPartage") {
     const moitie = economie / 2;
-    const ramene = partsJustes.findIndex((part, index) => part === 0 && seuls[index] - moitie < 0);
     return {
       principe:
         economie >= 1
-          ? `Chacun part de l'impôt qu'il aurait payé en déclarant séparément. L'économie de ${formaterEuros(economie)} faite en déclarant ensemble est partagée en deux : ${formaterEuros(moitie)} chacun.`
+          ? `Chacun part de l'impôt qu'il aurait payé en déclarant séparément. L'économie de ${formaterEuros(economie)} faite en déclarant ensemble ${
+              partageBonus?.choix === "partAZero"
+                ? `serait à partager en deux, soit ${formaterEuros(moitie)} chacun. Mais en déclarant séparément, ${prenoms[partageBonus.beneficiaire]} aurait payé moins que cette moitié.`
+                : `est partagée en deux : ${formaterEuros(moitie)} chacun.`
+            }`
           : economie > -1
             ? "Chacun part de l'impôt qu'il aurait payé en déclarant séparément. Déclarer ensemble ne change rien ici : chacun paie son propre impôt."
             : `Chacun part de l'impôt qu'il aurait payé en déclarant séparément. Déclarer ensemble coûte ici ${formaterEuros(-economie)}, partagés en deux.`,
-      pointFort: "Déclarer en couple profite autant à l'un qu'à l'autre.",
+      pointFort:
+        partageBonus?.choix === "partAZero"
+          ? "Chacun paie au plus l'impôt qu'il aurait payé en déclarant séparément, et personne ne reverse d'argent à l'autre pour partager l'économie."
+          : "Déclarer en couple profite autant à l'un qu'à l'autre.",
       limite:
-        ramene >= 0
-          ? `En déclarant séparément, ${prenoms[ramene]} aurait payé moins que la moitié de l'économie. Sa part est ramenée à 0 €, et ${prenoms[ramene === 0 ? 1 : 0]} garde le reste.`
+        partageBonus
+          ? limiteDuPartage(prenoms, partageBonus)
           : economie >= 1
             ? "Celui qui gagne le moins reçoit la même part de l'économie que l'autre, alors que c'est souvent grâce à l'écart de revenus que le couple paie moins."
             : "Cette méthode n'a vraiment de sens que si déclarer ensemble fait économiser de l'impôt.",
@@ -569,9 +662,12 @@ function detail(
   const conjoint = (index: 0 | 1) => situation.conjoints[index];
   const surcout = (index: 0 | 1) => resultat.surcout.applique[index];
   const isole = surcout(0) + surcout(1) > 0;
+  const partage = retenue.id === "bonusPartage" && resultat.partageBonus?.choix === "toutPartager" ? resultat.partageBonus : null;
+  const complement = (index: 0 | 1) => (partage ? partage.partsPartagees[index] - partage.partsLimitees[index] : 0);
   const avecForfaitaire = [...resultat.forfaitaire.impot, ...resultat.forfaitaire.credit].some((montant) => montant > 0);
   const tableau: LigneTableau[] = [
-    ligne(`Part d'impôt selon ${retenue.nom}`, (index) => retenue.parts[index] - surcout(index)),
+    ligne(`Part d'impôt selon ${retenue.nom}`, (index) => retenue.parts[index] - surcout(index) - complement(index)),
+    ...(partage ? [ligne("Complément pour couper l'économie en deux", complement)] : []),
     ...(isole ? [ligne("Surcoût de la déclaration commune", surcout)] : []),
     ...(avecForfaitaire
       ? [

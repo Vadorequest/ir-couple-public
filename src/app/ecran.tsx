@@ -7,7 +7,7 @@ import { imageDeZone, lireAvis } from "@/repartition/lireDocument";
 import { NOMS_DOCUMENTS, explicationDe, nomDocumentDe } from "@/parcours/bilan";
 import { conserverImagesDuDepot, imageConservee, oublierImages, type MagasinImages } from "@/parcours/imagesZones";
 import { lignesImpotForfaitaire, promptVerification, type LignePrompt } from "@/repartition/promptVerification";
-import { repartir } from "@/repartition/repartir";
+import { repartir, type PartageBonus } from "@/repartition/repartir";
 import { resultatChange } from "@/parcours/lien";
 import { nomPropose, type ResultatSauve, type Simulation } from "@/parcours/simulations";
 import { etapeParId } from "@/parcours/catalogue";
@@ -348,7 +348,8 @@ export default function Ecran({
             impotHorsSurcout={resultat.impotBareme - resultat.surcout.montant}
             exoneres={saisie.exoneres}
             choisirSurcout={(choixSurcout) => maj({ choixSurcout })}
-
+            partageBonus={resultat.partageBonus}
+            choisirPartageBonus={(choixPartageBonus) => maj({ choixPartageBonus })}
             ouvrir={aller}
             retour={retour}
             continuer={continuer}
@@ -500,6 +501,7 @@ function texteDeVerification(
             `Déclarer ensemble coûte ${formaterEuros(resultat.surcout.montant)} de plus que déclarer séparément : l'impôt du barème moins la somme des impôts hors couple. ${complementSurcout(resultat, prenoms)}`,
           ]
         : []),
+      ...(resultat.partageBonus ? [complementPartageBonus(resultat.partageBonus, prenoms)] : []),
     ],
   });
 }
@@ -523,6 +525,15 @@ function complementSurcout(resultat: ReturnType<typeof repartir>, prenoms: [stri
     return `L'utilisateur a choisi de couper ce surcoût en deux (${parts}) ; la méthode répartit l'impôt qui ne vient pas de ce surcoût.`;
   }
   return "L'utilisateur a laissé la méthode répartir tout l'impôt du barème, surcoût compris.";
+}
+
+function complementPartageBonus(partage: PartageBonus, prenoms: Paire<string>): string {
+  const parts = ([p1, p2]: Paire<number>) => `${formaterEuros(p1)} pour ${prenoms[0]} et ${formaterEuros(p2)} pour ${prenoms[1]}`;
+  return `Bonus partagé : la moitié de l'économie dépasse l'impôt hors couple de l'une des deux personnes. Les parts seraient de ${parts(partage.partsPartagees)} en coupant toute l'économie en deux. ${
+    partage.choix === "toutPartager"
+      ? `L'utilisateur a choisi ces parts : ${prenoms[partage.beneficiaire === 0 ? 1 : 0]} reverse ${formaterEuros(partage.complement)} à ${prenoms[partage.beneficiaire]}.`
+      : `L'outil retient ${parts(partage.partsLimitees)} : ${prenoms[partage.beneficiaire === 0 ? 1 : 0]} garde les ${formaterEuros(partage.complement)} qu'il faudrait reverser à ${prenoms[partage.beneficiaire]} pour couper toute l'économie en deux. L'utilisateur a laissé ce choix par défaut, ou l'a confirmé.`
+  }`;
 }
 
 function Avancement({ saisie, validation, affiche }: { saisie: number; validation: number; affiche: number }) {

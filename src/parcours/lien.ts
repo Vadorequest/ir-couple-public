@@ -270,6 +270,7 @@ const CONTROLES: Record<keyof Saisie, Controle> = {
   capitauxMobiliersPostes: lignes,
   versementsDeclares: nombre,
   choixSurcout: parmi("methode", "quiALesRevenusExoneres", "lAutre", "moitie"),
+  choixPartageBonus: parmi("partAZero", "toutPartager"),
   pas: nombre,
   pasParts: paire(texte),
   acomptes: nombre,
