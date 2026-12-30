@@ -56,7 +56,7 @@ import {
 import { EncartDon } from "./encartDon";
 import { Repartition, Verification } from "./resultat";
 import { SimulateurOfficiel } from "./simulateurOfficiel";
-import { AvecConfirmation, Carte, Encadre, PileVolets, Texte, Titre, type ContexteSource } from "./ui";
+import { AvecConfirmation, Carte, Encadre, Jauge, PileVolets, Texte, Titre, type ContexteSource } from "./ui";
 
 export type EtatGarde = Pick<Simulation, "saisie" | "etape" | "validees">;
 
@@ -537,12 +537,8 @@ function complementPartageBonus(partage: PartageBonus, prenoms: Paire<string>): 
 
 function Avancement({ saisie, validation, affiche }: { saisie: number; validation: number; affiche: number }) {
   return (
-    <div className="group relative flex items-center gap-3 text-sm">
-      <span className="text-stone-600">Avancement</span>
-      <span className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
-        <span className="block h-full rounded-full bg-accent transition-all" style={{ width: `${affiche}%` }} />
-      </span>
-      <span className="w-10 text-right font-medium tabular-nums text-stone-800">{affiche} %</span>
+    <div className="group relative flex">
+      <Jauge libelle="Avancement" pourcentage={affiche} />
       <span
         role="tooltip"
         className="pointer-events-none absolute right-0 top-6 z-10 hidden w-72 rounded-lg bg-stone-900 px-3 py-2 text-xs leading-5 text-white group-hover:block"

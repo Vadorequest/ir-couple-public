@@ -66,7 +66,7 @@ export type EntreeExplication = {
   versementLiberatoire?: Paire<number>;
 };
 
-const ORDRE: RepartitionRetenue[] = ["prorataDeLImpotIndividuel", "bonusPartage", "prorataDesRevenus"];
+export const ORDRE: RepartitionRetenue[] = ["prorataDeLImpotIndividuel", "bonusPartage", "prorataDesRevenus"];
 
 export const METHODES: Record<RepartitionRetenue, { titre: string; nom: string }> = {
   prorataDeLImpotIndividuel: {

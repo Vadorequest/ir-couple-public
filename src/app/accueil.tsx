@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { bilanDe, phraseEnCours } from "@/parcours/bilan";
+import { anneeCompteeDe, prenomsIdentiques, vueEnsembleDe, type AnneeComptee } from "@/parcours/comparatif";
 import { dossiersDe, estIdentifiee, versionsDe, type Dossier, type Renommage, type Simulation } from "@/parcours/simulations";
 import { ANNEES_GEREES, type Paire } from "@/parcours/saisie";
+import { METHODES } from "@/repartition/expliquer";
+import { adresseDe } from "./adresse";
+import { AvertissementLien, copierLeLien, lienPossible, useFragment } from "./cadreLien";
+import { MethodesDeLAnnee, VueDEnsemble } from "./comparatif";
 import { ChoixDuMode, Introduction } from "./etapes";
-import { AvecConfirmation, Carte, Encadre, Texte, Titre } from "./ui";
+import { AvecConfirmation, Carte, Encadre, Jauge, Texte, Titre } from "./ui";
 
 export type Mode = "documents" | "manuel";
 export type ACommencer = { prenoms: Paire<string>; annee: number };
@@ -15,29 +20,36 @@ export type GestesSimulation = {
   renommer: (simulation: Simulation, nom: string) => Renommage;
   dupliquer: (simulation: Simulation) => void;
   supprimer: (simulation: Simulation) => void;
+  /** Compte cette version dans le total de son année. */
+  compter: (simulation: Simulation) => void;
+  lienCopie: (simulation: Simulation) => void;
 };
 
 /** Toutes les simulations du navigateur, par couple et par année. */
 export function Accueil({
   simulations,
+  choisies,
   gestes,
   commencer,
   preparer,
   toutSupprimer,
 }: {
   simulations: Simulation[];
+  /** Versions que le couple compte à la place de la plus récente. */
+  choisies: string[];
   gestes: GestesSimulation;
   commencer: (mode: Mode) => void;
   preparer: (debut: ACommencer) => void;
   toutSupprimer: () => void;
 }) {
+  const dossiers = useMemo(() => dossiersDe(simulations), [simulations]);
   if (simulations.length === 0) {
     return <Introduction choisir={commencer} />;
   }
   return (
     <>
-      {dossiersDe(simulations).map((dossier) => (
-        <DossierAccueil key={dossier.cle} dossier={dossier} gestes={gestes} preparer={preparer} />
+      {dossiers.map((dossier) => (
+        <DossierAccueil key={dossier.cle} dossier={dossier} choisies={choisies} gestes={gestes} preparer={preparer} />
       ))}
       <Carte>
         <Titre>Commencer une nouvelle simulation</Titre>
@@ -83,21 +95,64 @@ export function NouvelleAnnee({
 
 function DossierAccueil({
   dossier,
+  choisies,
   gestes,
   preparer,
 }: {
   dossier: Dossier;
+  choisies: string[];
   gestes: GestesSimulation;
   preparer: (debut: ACommencer) => void;
 }) {
   const { prenoms } = dossier;
   const manquantes = ANNEES_GEREES.filter((annee) => versionsDe(dossier, annee).length === 0).toReversed();
+  const terminees = useMemo(
+    () => new Map(dossier.simulations.map((simulation) => [simulation.id, anneeCompteeDe(simulation, prenoms)])),
+    [dossier, prenoms],
+  );
+  const vue = useMemo(() => vueEnsembleDe(dossier, choisies), [dossier, choisies]);
+  const anneesTerminees = new Set([...terminees.values()].flatMap((terminee) => (terminee ? [terminee.annee] : [])));
+  const anneesCommencees = new Set(dossier.simulations.map(({ saisie }) => saisie.annee)).size;
+  /** Dit si cette version est comptée, quand le total peut en compter une autre pour la même année. */
+  const comptageDe = ({ id, saisie }: Simulation): Comptage => {
+    const concurrentes = versionsDe(dossier, saisie.annee).filter((version) => terminees.get(version.id));
+    if (!vue || !terminees.get(id) || concurrentes.length < 2) {
+      return null;
+    }
+    return vue.annees.some(({ simulation }) => simulation.id === id) ? "comptee" : "ecartee";
+  };
   return (
     <Carte>
       <Titre>{dossier.titre}</Titre>
+      {prenoms && vue ? <VueDEnsemble prenoms={prenoms} vue={vue} /> : null}
+      {prenoms && prenomsIdentiques(prenoms) && anneesTerminees.size > 1 ? (
+        <Texte>
+          Vos deux prénoms sont identiques. L&apos;outil n&apos;additionne donc pas vos années, car il pourrait vous
+          confondre d&apos;une année à l&apos;autre.
+        </Texte>
+      ) : null}
+      {prenoms && !vue && !prenomsIdentiques(prenoms) && anneesCommencees > 1 ? (
+        <Texte>La vue d&apos;ensemble de vos années apparaîtra ici dès que deux années auront un résultat.</Texte>
+      ) : null}
+      {dossier.simulations.some(lienPossible) ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm leading-6 text-stone-700">
+            Le lien de sauvegarde d&apos;une simulation permet de retrouver toutes ses réponses, même sur un autre appareil.
+          </p>
+          <AvertissementLien />
+        </div>
+      ) : null}
       <ul className="flex flex-col gap-3">
         {dossier.simulations.map((simulation) => (
-          <Ligne key={simulation.id} simulation={simulation} gestes={gestes} />
+          <Ligne
+            key={simulation.id}
+            simulation={simulation}
+            prenoms={prenoms}
+            terminee={terminees.get(simulation.id) ?? null}
+            comptage={comptageDe(simulation)}
+            avecVue={vue !== null}
+            gestes={gestes}
+          />
         ))}
       </ul>
       {prenoms && manquantes.length > 0 ? (
@@ -119,7 +174,23 @@ function DossierAccueil({
   );
 }
 
-function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesSimulation }) {
+type Comptage = "comptee" | "ecartee" | null;
+
+function Ligne({
+  simulation,
+  prenoms,
+  terminee,
+  comptage,
+  avecVue,
+  gestes,
+}: {
+  simulation: Simulation;
+  prenoms: Paire<string> | null;
+  terminee: AnneeComptee | null;
+  comptage: Comptage;
+  avecVue: boolean;
+  gestes: GestesSimulation;
+}) {
   const [renommage, setRenommage] = useState(false);
   const bilan = bilanDe(simulation);
   const action = "text-sm text-accent underline underline-offset-2";
@@ -134,6 +205,11 @@ function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesS
           <span className="text-[15px] font-medium leading-6 text-stone-900">
             {bilan.etat === "fini" ? bilan.phrase : phraseEnCours(bilan.avancement)}
           </span>
+          {bilan.etat === "fini" ? (
+            <span className="text-sm text-stone-600">selon {METHODES[simulation.saisie.methode].nom}</span>
+          ) : (
+            <Jauge libelle="Avancement" pourcentage={bilan.avancement} />
+          )}
           {bilan.etat === "fini" && bilan.reserve ? (
             <span className="text-sm text-amber-800">
               {bilan.reserve === "fausse"
@@ -142,14 +218,31 @@ function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesS
             </span>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={() => gestes.ouvrir(simulation)}
+        <a
+          href={adresseDe(simulation.id)}
+          onClick={(event) => {
+            // Un clic ordinaire passe par Next, qui sait alors revenir en arrière ; les autres ouvrent un onglet.
+            if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              event.preventDefault();
+              gestes.ouvrir(simulation);
+            }
+          }}
           className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
         >
           {bilan.etat === "fini" ? "Ouvrir" : "Reprendre"}
-        </button>
+        </a>
       </div>
+      {prenoms && terminee ? <MethodesDeLAnnee prenoms={prenoms} comptee={terminee} reperes={avecVue ? "bref" : "explique"} /> : null}
+      {comptage === "comptee" ? (
+        <p className="text-sm leading-6 text-accent">✓ Cette version compte dans la vue d&apos;ensemble.</p>
+      ) : comptage === "ecartee" ? (
+        <p className="text-sm leading-6 text-stone-600">
+          Une autre version compte dans la vue d&apos;ensemble pour {simulation.saisie.annee}.{" "}
+          <button type="button" className={action} onClick={() => gestes.compter(simulation)}>
+            Compter celle-ci à la place
+          </button>
+        </p>
+      ) : null}
       {renommage ? (
         <Renommer simulation={simulation} renommer={gestes.renommer} fermer={() => setRenommage(false)} />
       ) : (
@@ -160,6 +253,9 @@ function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesS
           <button type="button" className={action} onClick={() => gestes.dupliquer(simulation)}>
             Dupliquer
           </button>
+          {lienPossible(simulation) ? (
+            <CopierLeLien simulation={simulation} className={action} copie={() => gestes.lienCopie(simulation)} />
+          ) : null}
           <AvecConfirmation
             libelle="Supprimer"
             question={`La simulation « ${simulation.nom} » sera effacée de ce navigateur, avec les images de vos documents.`}
@@ -168,6 +264,43 @@ function Ligne({ simulation, gestes }: { simulation: Simulation; gestes: GestesS
         </div>
       )}
     </li>
+  );
+}
+
+function CopierLeLien({
+  simulation,
+  className,
+  copie,
+}: {
+  simulation: Simulation;
+  className: string;
+  copie: () => void;
+}) {
+  const fragment = useFragment(simulation);
+  const [issue, setIssue] = useState<{ pour: Simulation["saisie"]; reussie: boolean } | null>(null);
+  const derniere = issue?.pour === simulation.saisie ? issue : null;
+  return (
+    <span aria-live="polite" className="flex flex-col gap-1">
+      <button
+        type="button"
+        disabled={!fragment}
+        className={`self-start ${className}`}
+        onClick={async () => {
+          const reussie = fragment !== null && (await copierLeLien(fragment));
+          setIssue({ pour: simulation.saisie, reussie });
+          if (reussie) {
+            copie();
+          }
+        }}
+      >
+        {derniere?.reussie ? "✓ Lien copié" : "Copier le lien"}
+      </button>
+      {derniere?.reussie === false ? (
+        <span className="text-sm text-amber-900">
+          Votre navigateur a refusé la copie. Ouvrez la simulation, puis utilisez « Ajouter aux favoris ».
+        </span>
+      ) : null}
+    </span>
   );
 }
 

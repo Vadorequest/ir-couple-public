@@ -1,0 +1,264 @@
+import type { ReactNode } from "react";
+import {
+  enumererAnnees,
+  phraseMoitie,
+  phraseVersement,
+  type AnneeComptee,
+  type Comparaison,
+  type Montants,
+  type VueEnsemble,
+} from "@/parcours/comparatif";
+import type { Paire } from "@/parcours/saisie";
+import { formaterEuros } from "@/repartition/euros";
+import { METHODES, ORDRE } from "@/repartition/expliquer";
+import type { RepartitionRetenue } from "@/repartition/repartir";
+
+/** Une couleur par personne, la même partout sur la page. */
+const COULEURS: Paire<string> = ["#008a76", "#c4762a"];
+
+type LigneAffichee = {
+  cle: string;
+  titre: string;
+  precisions?: string[];
+  parts: Paire<number>;
+  /** Absent pour un repère, qui n'est pas une méthode à choisir. */
+  versement?: number;
+  /** Rangée mise en avant : la méthode choisie, ou le total des choix. */
+  choisie?: boolean;
+};
+
+/** Ce que chaque méthode donne pour une année terminée. */
+export function MethodesDeLAnnee({
+  prenoms,
+  comptee,
+  reperes,
+}: {
+  prenoms: Paire<string>;
+  comptee: AnneeComptee;
+  reperes: "bref" | "explique";
+}) {
+  const { comparaison, methode } = comptee;
+  return (
+    <>
+      <Tableau
+        titre={`Ce que donne chaque méthode de répartition pour les revenus ${comptee.annee}`}
+        prenoms={prenoms}
+        groupes={[lignesMethodes(comparaison, methode), lignesReperes(comparaison, reperes)]}
+      />
+      {comptee.avecAnterieurs ? <NoteAnterieurs /> : null}
+    </>
+  );
+}
+
+function NoteAnterieurs() {
+  return (
+    <p className="text-sm leading-6 text-stone-700">
+      Les versements tiennent déjà compte des rééquilibrages antérieurs que vous avez indiqués.
+    </p>
+  );
+}
+
+/** Le total des années terminées d'un couple. */
+export function VueDEnsemble({ prenoms, vue }: { prenoms: Paire<string>; vue: VueEnsemble }) {
+  const { annees, nonComptees, sansBareme, choix, total } = vue;
+  const de = (reserve: AnneeComptee["reserve"]) => annees.filter((annee) => annee.reserve === reserve).map(({ annee }) => annee);
+  const fausses = de("fausse");
+  const nonControlees = de("non-controlee");
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl bg-accent-soft/60 p-4">
+      <div className="flex flex-col gap-1">
+        <h3 className="text-lg font-semibold text-stone-900">Vue d&apos;ensemble de vos {annees.length} années</h3>
+        <p className="text-sm leading-6 text-stone-700">
+          Le total compte les années terminées : {enumererAnnees(annees.map(({ annee }) => annee))}.
+          {nonComptees.length === 1
+            ? ` L'année ${nonComptees[0]} n'est pas comptée, car sa simulation n'a pas encore de résultat.`
+            : nonComptees.length > 1
+              ? ` Les années ${enumererAnnees(nonComptees)} ne sont pas comptées, car leurs simulations n'ont pas encore de résultat.`
+              : null}
+          {sansBareme.length > 0
+            ? ` L'outil ne compte pas non plus ${designer(sansBareme)}, car il n'en connaît pas le barème.`
+            : null}
+        </p>
+      </div>
+      <p className="text-xl font-semibold leading-snug text-accent">{insecable(phraseTotal(prenoms, choix))}</p>
+      {fausses.length > 0 ? (
+        <p className="text-sm leading-6 text-amber-800">
+          Ce total est peut-être faux, car il compte {designer(fausses)}, dont la répartition est peut-être fausse.
+        </p>
+      ) : null}
+      {nonControlees.length > 0 ? (
+        <p className="text-sm leading-6 text-amber-800">
+          Ce total compte {designer(nonControlees)}, dont la répartition n&apos;a pas pu être contrôlée.
+        </p>
+      ) : null}
+      <div className="rounded-xl border border-stone-200 bg-white p-3">
+        <Tableau
+          titre="Total selon la méthode de répartition de l'impôt"
+          prenoms={prenoms}
+          groupes={[
+            [
+              {
+                cle: "choix",
+                titre: "Vos choix",
+                precisions: annees.map(({ annee, methode }) => `${annee} : ${METHODES[methode].nom}`),
+                choisie: true,
+                ...choix,
+              },
+            ],
+            lignesMethodes(total, null, "La même méthode chaque année"),
+            lignesReperes(total, "explique"),
+          ]}
+        />
+      </div>
+      <p className="text-sm leading-6 text-stone-700">{phraseMoitie(prenoms, total)}</p>
+      <p className="text-sm leading-6 text-stone-700">
+        Les parts d&apos;impôt ne comprennent ni les prélèvements sociaux, ni l&apos;impôt au taux forfaitaire sur vos
+        revenus de capitaux mobiliers. Les versements tiennent compte de tout ce que chacun a déjà payé ou reçu.
+      </p>
+      {annees.some(({ avecAnterieurs }) => avecAnterieurs) ? <NoteAnterieurs /> : null}
+    </section>
+  );
+}
+
+/** Garde le symbole de l'euro sur la même ligne que son montant. */
+function insecable(texte: string): string {
+  return texte.replaceAll(" €", "\u00a0€");
+}
+
+function designer(annees: number[]): string {
+  return annees.length === 1 ? `l'année ${annees[0]}` : `les années ${enumererAnnees(annees)}`;
+}
+
+function phraseTotal(prenoms: Paire<string>, { versement }: Montants): string {
+  if (versement === 0) {
+    return "Avec les méthodes de répartition de l'impôt choisies, aucun versement n'est nécessaire au total.";
+  }
+  const [de, vers] = versement > 0 ? prenoms : [prenoms[1], prenoms[0]];
+  return `Avec les méthodes de répartition de l'impôt choisies, ${de} devrait verser ${formaterEuros(Math.abs(versement))} à ${vers} au total.`;
+}
+
+function lignesMethodes(comparaison: Comparaison, choisie: RepartitionRetenue | null, precision?: string): LigneAffichee[] {
+  return ORDRE.map((id) => ({
+    cle: id,
+    titre: METHODES[id].titre,
+    precisions: precision ? [precision] : undefined,
+    choisie: id === choisie,
+    ...comparaison.methodes[id],
+  }));
+}
+
+/** Les repères sont expliqués une fois, dans la vue d'ensemble ou, sans elle, sous chaque année. */
+function lignesReperes({ moitie, horsCouple }: Comparaison, ton: "bref" | "explique"): LigneAffichee[] {
+  return [
+    {
+      cle: "moitie",
+      titre: "Moitié-moitié",
+      precisions: [ton === "bref" ? "Pour comparaison" : "Chacun garde ses prélèvements, et la différence avec l'impôt du foyer est coupée en deux. Ce partage est montré pour comparaison."],
+      parts: moitie,
+    },
+    {
+      cle: "hors-couple",
+      titre: "En déclarant séparément",
+      precisions: [ton === "bref" ? "Pour comparaison" : "C'est l'impôt que chacun aurait payé hors couple. Il est montré pour comparaison."],
+      parts: horsCouple,
+    },
+  ];
+}
+
+function Tableau({ titre, prenoms, groupes }: { titre: string; prenoms: Paire<string>; groupes: LigneAffichee[][] }) {
+  const recoit = groupes.flat().some(({ parts }) => parts.some((part) => part < 0));
+  const entete = "px-2 pb-2 align-bottom text-xs font-medium text-stone-600";
+  return (
+    <div className="flex flex-col gap-2">
+      <table className="w-full border-collapse text-sm">
+        <caption className="sr-only">{titre}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={`${entete} text-left`}>
+              Méthode
+            </th>
+            {prenoms.map((prenom, index) => (
+              <th key={index} scope="col" className={`${entete} text-right`}>
+                <span className="block whitespace-nowrap font-normal text-stone-500">Part d&apos;impôt</span>
+                <span className="inline-flex items-center gap-1.5 break-words text-stone-800">
+                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: COULEURS[index] }} />
+                  {prenom}
+                </span>
+              </th>
+            ))}
+            <th scope="col" className={`${entete} hidden text-left sm:table-cell sm:pl-5`}>
+              Versement de l&apos;un à l&apos;autre
+            </th>
+          </tr>
+        </thead>
+        {groupes.map((lignes) => (
+          <tbody key={lignes[0].cle} className="border-t border-stone-200">
+            {lignes.map((ligne) => (
+              <Rangee key={ligne.cle} ligne={ligne} prenoms={prenoms} />
+            ))}
+          </tbody>
+        ))}
+      </table>
+      {recoit ? (
+        <p className="px-2 text-xs leading-5 text-stone-500">Un montant négatif est une somme que cette personne recevrait.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function Rangee({ ligne, prenoms }: { ligne: LigneAffichee; prenoms: Paire<string> }) {
+  const { titre, precisions = [], parts, versement, choisie } = ligne;
+  const texteVersement: ReactNode = versement === undefined ? null : insecable(phraseVersement(prenoms, versement));
+  const montant = `px-2 py-2 text-right align-top tabular-nums whitespace-nowrap ${choisie ? "font-semibold text-stone-900" : "text-stone-700"}`;
+  return (
+    <tr className={choisie ? "bg-accent-soft" : undefined}>
+      <th scope="row" className="px-2 py-2 text-left align-top font-normal">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={choisie ? "font-semibold text-stone-900" : "text-stone-800"}>{titre}</span>
+          {choisie && ligne.cle !== "choix" ? (
+            <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-white">choisie</span>
+          ) : null}
+        </span>
+        {precisions.map((precision) => (
+          <span key={precision} className="block text-xs leading-5 text-stone-500">
+            {precision}
+          </span>
+        ))}
+        <Proportion prenoms={prenoms} parts={parts} />
+        {texteVersement ? <span className="mt-1 block text-xs leading-5 text-stone-700 sm:hidden">{texteVersement}</span> : null}
+      </th>
+      <td className={montant}>{formaterEuros(parts[0])}</td>
+      <td className={montant}>{formaterEuros(parts[1])}</td>
+      <td className={`hidden px-2 py-2 align-top sm:table-cell sm:pl-5 ${choisie ? "font-semibold text-stone-900" : "text-stone-700"}`}>
+        {texteVersement ?? (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">Sans objet</span>
+          </>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** Le partage de l'impôt en une barre ; absente quand une part est négative, car elle n'aurait pas de sens. */
+function Proportion({ prenoms, parts }: { prenoms: Paire<string>; parts: Paire<number> }) {
+  const somme = parts[0] + parts[1];
+  if (somme <= 0 || parts.some((part) => part < 0)) {
+    return null;
+  }
+  const premier = Math.round((parts[0] / somme) * 100);
+  return (
+    <span
+      aria-hidden="true"
+      title={`${prenoms[0]} paierait ${premier} % de l'impôt, et ${prenoms[1]} ${100 - premier} %.`}
+      className="flex h-4 max-w-56 items-center gap-0.5"
+    >
+      {parts.map((part, index) =>
+        part > 0 ? (
+          <span key={index} className="h-2 min-w-0.5 rounded-sm" style={{ background: COULEURS[index], flexGrow: part, flexBasis: 0 }} />
+        ) : null,
+      )}
+    </span>
+  );
+}

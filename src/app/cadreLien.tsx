@@ -1,19 +1,61 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { empreinteDe, estUnLien, fragmentDe } from "@/parcours/lien";
+import { empreinteDe, fragmentDe } from "@/parcours/lien";
 import { ANNEES_GEREES } from "@/parcours/saisie";
 import { estIdentifiee, type Simulation } from "@/parcours/simulations";
-import { NOM_DU_SITE } from "@/site/adresses";
+import { retirerLienDeLAdresse } from "./adresse";
 
-const TITRE_DE_PAGE = `Rééquilibrage · ${NOM_DU_SITE}`;
+/** Faux pour une année dont l'outil ne connaît pas le barème : son lien serait refusé à l'ouverture. */
+function anneeGeree({ saisie }: Simulation): boolean {
+  return ANNEES_GEREES.some((geree) => geree === saisie.annee);
+}
 
-/** Remet l'adresse et le titre ordinaires : le lien ne reste affiché que le temps d'ajouter le favori. */
-export function retirerLienDeLAdresse(): void {
-  if (estUnLien(window.location.hash)) {
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    document.title = TITRE_DE_PAGE;
+export function lienPossible(simulation: Simulation): boolean {
+  return estIdentifiee(simulation) && anneeGeree(simulation);
+}
+
+/** Le lien de sauvegarde, préparé d'avance : Safari refuse une copie qui attend un calcul après le clic. */
+export function useFragment(simulation: Simulation): string | null {
+  const [pret, setPret] = useState<{ pour: Simulation; fragment: string } | null>(null);
+  const possible = lienPossible(simulation);
+  useEffect(() => {
+    if (!possible) {
+      return;
+    }
+    let courant = true;
+    void fragmentDe(simulation).then((fragment) => {
+      if (courant) {
+        setPret({ pour: simulation, fragment });
+      }
+    });
+    return () => {
+      courant = false;
+    };
+  }, [simulation, possible]);
+  return pret?.pour === simulation ? pret.fragment : null;
+}
+
+/** Faux si le navigateur refuse la copie. */
+export async function copierLeLien(fragment: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}#${fragment}`);
+    return true;
+  } catch {
+    return false;
   }
+}
+
+/** Ce qu'il faut savoir avant de copier un lien : le même texte partout où un lien se copie. */
+export function AvertissementLien() {
+  return (
+    <p className="text-xs leading-5 text-stone-500">
+      Toute personne qui a ce lien peut lire vos prénoms, vos montants et vos réponses, ainsi que vos années de
+      naissance si vous les avez indiquées. L&apos;outil n&apos;y met ni votre nom de famille,
+      ni vos documents, ni leurs images. Les textes que vous avez saisis y figurent, comme le nom de la simulation, ainsi que le
+      nom des organismes qui vous ont versé des revenus de capitaux mobiliers.
+    </p>
+  );
 }
 
 /** Le raccourci qui ajoute un favori ; null sur un téléphone, où il faut passer par le menu du navigateur. */
@@ -27,45 +69,30 @@ function raccourci(): string | null {
 
 /** Le lien de sauvegarde, et ce qu'il faut en savoir : à jour, ou à remplacer. */
 export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauvee: () => void }) {
-  const [pret, setPret] = useState<{ pour: Simulation; fragment: string } | null>(null);
   const [geste, setGeste] = useState<{ pour: Simulation["saisie"]; type: "copie" | "favori" | "echec" } | null>(null);
   const disponible = estIdentifiee(simulation);
 
-  // Le lien est préparé d'avance : Safari refuse une copie qui attend un calcul après le clic.
-  useEffect(() => {
-    if (!disponible) {
-      return;
-    }
-    let courant = true;
-    void fragmentDe(simulation).then((fragment) => {
-      if (courant) {
-        setPret({ pour: simulation, fragment });
-      }
-    });
-    return () => {
-      courant = false;
-    };
-  }, [simulation, disponible]);
+  const fragment = useFragment(simulation);
+  const { id } = simulation;
 
   // Changer de page retire le lien de l'adresse : le revoir en revenant en arrière rouvrirait d'anciennes réponses.
   useEffect(() => {
     const surClic = (event: MouseEvent) => {
       const nouvelOnglet = event.metaKey || event.ctrlKey || event.shiftKey;
       if (!nouvelOnglet && event.target instanceof Element && event.target.closest('a[href^="/"]')) {
-        retirerLienDeLAdresse();
+        retirerLienDeLAdresse(id);
         setGeste(null);
       }
     };
     document.addEventListener("click", surClic, true);
     return () => document.removeEventListener("click", surClic, true);
-  }, []);
+  }, [id]);
 
-  const annee = simulation.saisie.annee;
-  if (disponible && !ANNEES_GEREES.some((geree) => geree === annee)) {
+  if (disponible && !anneeGeree(simulation)) {
     return (
       <section className="flex flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-4 text-sm leading-6 text-stone-500 shadow-sm">
         <h2 className="font-semibold">Revenir à cette simulation</h2>
-        <p>Aucun lien de sauvegarde n&apos;est proposé : l&apos;outil ne connaît pas le barème des revenus {annee}.</p>
+        <p>Aucun lien de sauvegarde n&apos;est proposé : l&apos;outil ne connaît pas le barème des revenus {simulation.saisie.annee}.</p>
       </section>
     );
   }
@@ -82,8 +109,6 @@ export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauv
   const { empreinteSauvee } = simulation;
   const etat =
     empreinteSauvee === undefined ? "jamais" : empreinteSauvee === empreinteDe(simulation.saisie) ? "a-jour" : "perime";
-  const fragment = pret?.pour === simulation ? pret.fragment : null;
-  const adresse = () => `${window.location.origin}${window.location.pathname}#${fragment}`;
   const dernier = geste?.pour === simulation.saisie ? geste.type : null;
   const touches = raccourci();
   const bouton = "rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-40";
@@ -114,12 +139,10 @@ export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauv
           disabled={!fragment}
           className={`${bouton} bg-accent text-white hover:bg-accent/90`}
           onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(adresse());
-              setGeste({ pour: simulation.saisie, type: "copie" });
+            const copie = fragment !== null && (await copierLeLien(fragment));
+            setGeste({ pour: simulation.saisie, type: copie ? "copie" : "echec" });
+            if (copie) {
               sauvee();
-            } catch {
-              setGeste({ pour: simulation.saisie, type: "echec" });
             }
           }}
         >
@@ -151,12 +174,7 @@ export function CadreLien({ simulation, sauvee }: { simulation: Simulation; sauv
           Votre navigateur a refusé la copie. Utilisez « Ajouter aux favoris », puis copiez la barre d&apos;adresse.
         </p>
       ) : null}
-      <p className="text-xs leading-5 text-stone-500">
-        Toute personne qui a ce lien peut lire vos prénoms, vos montants et vos réponses, ainsi que vos années de
-        naissance si vous les avez indiquées. L&apos;outil n&apos;y met ni votre nom de famille,
-        ni vos documents, ni leurs images. Les textes que vous avez saisis y figurent, comme le nom de la simulation, ainsi que le
-        nom des organismes qui vous ont versé des revenus de capitaux mobiliers.
-      </p>
+      <AvertissementLien />
     </section>
   );
 }

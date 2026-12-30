@@ -17,6 +17,19 @@ import { lireEuros, type Cible, type Paire, type ValeurLue } from "@/parcours/sa
 
 /* Blocs de mise en page */
 
+/** Une barre et son pourcentage. */
+export function Jauge({ libelle, pourcentage }: { libelle: string; pourcentage: number }) {
+  return (
+    <span className="flex flex-1 items-center gap-3 text-sm">
+      <span className="text-stone-600">{libelle}</span>
+      <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
+        <span className="block h-full rounded-full bg-accent transition-all" style={{ width: `${pourcentage}%` }} />
+      </span>
+      <span className="w-12 text-right font-medium tabular-nums text-stone-800">{pourcentage} %</span>
+    </span>
+  );
+}
+
 export function Carte({ children }: { children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">

@@ -22,13 +22,15 @@ export type Simulation = Memoire & {
 export type Stockage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
 const PREFIXE = "ir-couple:simulation:";
+/** Les versions que le couple a choisi de compter à la place de la plus récente. */
+const COMPTEES = "ir-couple:versions-comptees";
 const SANS_NOM = "Simulation sans nom";
 
 const cleDe = (nom: string) => PREFIXE + nom;
 
 /** Une clé nulle annonce que tout le stockage a été vidé. */
 export function estCleDeSimulation(cle: string | null): boolean {
-  return cle === null || cle.startsWith(PREFIXE);
+  return cle === null || cle === COMPTEES || cle.startsWith(PREFIXE);
 }
 
 export function estCleDe(cle: string | null, simulation: Simulation): boolean {
@@ -36,7 +38,7 @@ export function estCleDe(cle: string | null, simulation: Simulation): boolean {
 }
 
 /** Deux noms qui ne diffèrent que par une majuscule ou une espace se confondent à l'écran. */
-function comparable(texte: string): string {
+export function comparable(texte: string): string {
   return nettoyer(texte).toLocaleLowerCase("fr");
 }
 
@@ -203,6 +205,7 @@ export function supprimer(stockage: Stockage, simulation: Simulation): void {
 
 export function toutSupprimer(stockage: Stockage): void {
   nomsPris(stockage).forEach((nom) => stockage.removeItem(cleDe(nom)));
+  stockage.removeItem(COMPTEES);
   oublier(stockage);
 }
 
@@ -275,4 +278,42 @@ export function dossiersDe(simulations: readonly Simulation[]): Dossier[] {
 /** Les versions d'une année, la dernière modifiée d'abord. */
 export function versionsDe(dossier: Dossier, annee: number): Simulation[] {
   return dossier.simulations.filter((simulation) => simulation.saisie.annee === annee);
+}
+
+/** Le choix porte sur une version et son année : changer l'année d'une simulation ne la fait pas compter dans l'autre. */
+export function choixDeVersion({ id, saisie }: Pick<Simulation, "id" | "saisie">): string {
+  return `${saisie.annee}:${id}`;
+}
+
+/** Les versions que le couple a choisi de compter ; une année absente compte la dernière modifiée. */
+export function versionsChoisies(stockage: Stockage): string[] {
+  try {
+    const choix: unknown = JSON.parse(stockage.getItem(COMPTEES) ?? "[]");
+    return Array.isArray(choix) ? choix.filter((version) => typeof version === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Compte cette version à la place des autres de la même année. Rend le choix, même si le navigateur ne le garde pas. */
+export function choisirVersion(
+  stockage: Stockage,
+  simulation: Simulation,
+  simulations: readonly Simulation[],
+  actuelles: readonly string[],
+): string[] {
+  const cle = cleDossier(simulation.saisie);
+  const autres = new Set(
+    simulations
+      .filter(({ saisie }) => saisie.annee === simulation.saisie.annee && cleDossier(saisie) === cle)
+      .map(choixDeVersion),
+  );
+  const connues = new Set(simulations.map(choixDeVersion));
+  const choisies = [...actuelles.filter((choix) => connues.has(choix) && !autres.has(choix)), choixDeVersion(simulation)];
+  try {
+    stockage.setItem(COMPTEES, JSON.stringify(choisies));
+  } catch {
+    // Stockage plein ou interdit : le choix vaut jusqu'à la fermeture de la page.
+  }
+  return choisies;
 }

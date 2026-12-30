@@ -13,7 +13,8 @@ import { empreinteDe, estUnLien, lireFragment } from "@/parcours/lien";
 import { SAISIE_VIDE } from "@/parcours/saisie";
 import * as rangement from "@/parcours/simulations";
 import type { ACreer, Simulation } from "@/parcours/simulations";
-import { CadreLien, retirerLienDeLAdresse } from "./cadreLien";
+import { ecrireAdresse, garderEtatDeNext, idDansLAdresse, retirerLienDeLAdresse } from "./adresse";
+import { CadreLien } from "./cadreLien";
 import { Accueil, NouvelleAnnee, type ACommencer, type GestesSimulation, type Mode } from "./accueil";
 import Ecran, { type EtatGarde } from "./ecran";
 import { NavigationAnnees } from "./navigationAnnees";
@@ -21,8 +22,10 @@ import { Encadre } from "./ui";
 
 type Vue = { page: "accueil" } | { page: "nouvelle"; debut: ACommencer; retour: string | null } | { page: "simulation"; id: string };
 
-/** La simulation ouverte est propre à l'onglet : deux onglets peuvent en montrer deux. */
-const OUVERTE = "ir-couple:ouverte";
+const INCONNUE =
+  "La simulation demandée n'est pas enregistrée dans ce navigateur. Elle a pu être supprimée, ou créée dans un autre navigateur. Son lien de sauvegarde, si vous l'avez gardé, permet de la retrouver.";
+
+const idDe = (vue: Vue) => (vue.page === "simulation" ? vue.id : null);
 
 /** Simulation à qui rattacher les images d'avant, tant que leur copie n'est pas terminée. */
 const IMAGES_ANCIENNES = "ir-couple:images-anciennes";
@@ -38,6 +41,7 @@ export default function Application() {
   const [depart] = useState(demarrer);
   const [simulations, setSimulations] = useState<Simulation[]>(depart.simulations);
   const [vue, setVue] = useState<Vue>(depart.vue);
+  const [choisies, setChoisies] = useState<string[]>(depart.choisies);
   const [message, setMessage] = useState<string | null>(null);
   /** Change quand un autre onglet a modifié la simulation ouverte : l'écran repart de ce qui est gardé. */
   const [revision, setRevision] = useState(0);
@@ -46,27 +50,21 @@ export default function Application() {
   const nonGardees = useRef(new Map<string, "creation" | "ecriture">());
   const affichee = useRef(vue);
   const dejaAffichee = useRef(false);
+  const adresseSuivie = useRef(false);
 
   const poser = useCallback((liste: Simulation[]) => {
     courantes.current = liste;
     setSimulations(liste);
   }, []);
 
-  const montrer = useCallback((suivante: Vue) => {
+  /** `remplacer` : la page quittée n'existe plus, le bouton Précédent ne doit pas y revenir. */
+  const montrer = useCallback((suivante: Vue, remplacer = false) => {
+    // Le lien affiché est celui de la simulation que l'on quitte.
+    retirerLienDeLAdresse(idDe(affichee.current));
+    ecrireAdresse(idDe(suivante), remplacer);
     setVue(suivante);
     affichee.current = suivante;
     setMessage(suivante.page === "simulation" && nonGardees.current.has(suivante.id) ? NON_GARDEE : null);
-    // Le lien affiché est celui de la simulation que l'on quitte.
-    retirerLienDeLAdresse();
-    try {
-      if (suivante.page === "simulation") {
-        window.sessionStorage.setItem(OUVERTE, suivante.id);
-      } else {
-        window.sessionStorage.removeItem(OUVERTE);
-      }
-    } catch {
-      // Sans ce repère, un rafraîchissement revient à l'accueil.
-    }
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -100,6 +98,7 @@ export default function Application() {
       );
       const rangee = rangees.find(({ id }) => id === ouverte?.id);
       poser([...rangees, ...enMemoire]);
+      setChoisies(rangement.versionsChoisies(window.localStorage));
       if (ouverte && rangee && aChange(ouverte, rangee)) {
         setRevision((numero) => numero + 1);
       }
@@ -147,7 +146,7 @@ export default function Application() {
           nonGardees.current.delete(rangee.id);
         }
         setMessage(rangee ? null : NON_GARDEE);
-        retirerLienDeLAdresse();
+        retirerLienDeLAdresse(actuelle.id);
         remplacer(rangee ? rangement.ajusterNom(window.localStorage, rangee) : modifiee);
         return;
       }
@@ -160,7 +159,7 @@ export default function Application() {
       setMessage(issue === "gardee" ? null : issue === "refusee" || nonGardees.current.has(modifiee.id) ? NON_GARDEE : PERDUE);
       if (etat.saisie !== actuelle.saisie) {
         // L'adresse portait le lien d'avant cette modification : un rafraîchissement le rouvrirait.
-        retirerLienDeLAdresse();
+        retirerLienDeLAdresse(actuelle.id);
       }
       // Le nom suit les prénoms et l'année au changement d'étape, pas à chaque lettre.
       remplacer(
@@ -197,17 +196,12 @@ export default function Application() {
   );
 
   useEffect(() => {
-    // Un favori ouvert dans un onglet où l'outil est déjà affiché ne recharge pas la page : seul le « # » change.
-    const ouvrirLeLien = async () => {
-      const hash = window.location.hash;
-      if (!estUnLien(hash)) {
-        return;
-      }
+    const ouvrirLeLien = async (hash: string) => {
       const lu = await lireFragment(hash);
       if (window.location.hash !== hash) {
         return;
       }
-      retirerLienDeLAdresse();
+      retirerLienDeLAdresse(idDe(affichee.current));
       if ("erreur" in lu) {
         montrer({ page: "accueil" });
         setMessage(lu.erreur);
@@ -227,10 +221,61 @@ export default function Application() {
       }
       ajouter({ ...contenu, ...sauvegarde });
     };
-    void ouvrirLeLien();
-    const surLien = () => void ouvrirLeLien();
-    window.addEventListener("hashchange", surLien);
-    return () => window.removeEventListener("hashchange", surLien);
+    const ouvrirLaSimulation = (demandee: string) => {
+      if (demandee === idDe(affichee.current)) {
+        return;
+      }
+      if (courantes.current.some((simulation) => simulation.id === demandee)) {
+        montrer({ page: "simulation", id: demandee });
+      } else {
+        montrer({ page: "accueil" }, true);
+        setMessage(INCONNUE);
+      }
+    };
+    /** Rend faux quand l'adresse ne désigne ni un lien, ni une simulation. */
+    const suivreLAdresse = () => {
+      const { hash } = window.location;
+      const demandee = idDansLAdresse(hash);
+      if (estUnLien(hash)) {
+        void ouvrirLeLien(hash);
+      } else if (demandee !== null) {
+        ouvrirLaSimulation(demandee);
+      } else {
+        return false;
+      }
+      return true;
+    };
+    garderEtatDeNext();
+    if (!suivreLAdresse() && affichee.current.page === "simulation") {
+      if (adresseSuivie.current) {
+        // Le menu du site ramène à toutes les simulations, même si l'une d'elles était restée ouverte.
+        montrer({ page: "accueil" });
+      } else {
+        // Une simulation de la version précédente vient d'être reprise.
+        ecrireAdresse(idDe(affichee.current), true);
+      }
+    }
+    adresseSuivie.current = true;
+    // Un favori, une ligne de la liste ou le bouton Précédent ne rechargent pas la page : seul le « # » change.
+    const surAdresse = () => {
+      garderEtatDeNext();
+      if (!suivreLAdresse()) {
+        montrer({ page: "accueil" });
+      }
+    };
+    // Le lien « Simulateur » du menu mène à la page déjà affichée : rien d'autre ne signale ce clic.
+    const surMenu = (event: MouseEvent) => {
+      const nouvelOnglet = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      if (!nouvelOnglet && event.target instanceof Element && event.target.closest(`a[href="${window.location.pathname}"]`)) {
+        montrer({ page: "accueil" });
+      }
+    };
+    window.addEventListener("hashchange", surAdresse);
+    document.addEventListener("click", surMenu, true);
+    return () => {
+      window.removeEventListener("hashchange", surAdresse);
+      document.removeEventListener("click", surMenu, true);
+    };
   }, [ajouter, montrer, remplacer]);
 
   const images = useMemo(() => imagesDe(magasin, id ?? ""), [magasin, id]);
@@ -269,8 +314,10 @@ export default function Application() {
       rangement.supprimer(window.localStorage, simulation);
       poser(courantes.current.filter((autre) => autre.id !== simulation.id));
       void oublierImages(imagesDe(magasin, simulation.id));
-      montrer({ page: "accueil" });
+      montrer({ page: "accueil" }, true);
     },
+    compter: (simulation) => setChoisies(rangement.choisirVersion(window.localStorage, simulation, courantes.current, choisies)),
+    lienCopie: (simulation) => marquerSauvee(simulation.id),
   };
 
   const alerte = message ? <Encadre ton="attention">{message}</Encadre> : null;
@@ -320,12 +367,14 @@ export default function Application() {
       ) : (
         <Accueil
           simulations={simulations}
+          choisies={choisies}
           gestes={gestes}
           commencer={(mode) => commencer(mode)}
           preparer={(debut) => montrer({ page: "nouvelle", debut, retour: null })}
           toutSupprimer={() => {
             rangement.toutSupprimer(window.localStorage);
             poser([]);
+            setChoisies([]);
             void oublierImages(magasin);
             montrer({ page: "accueil" });
           }}
@@ -335,18 +384,19 @@ export default function Application() {
   );
 }
 
-function demarrer(): { simulations: Simulation[]; vue: Vue; ancienne: string | null } {
+function demarrer(): { simulations: Simulation[]; choisies: string[]; vue: Vue; ancienne: string | null } {
   try {
     const ancienne = rangement.reprendreAncienne(window.localStorage);
     const simulations = rangement.lister(window.localStorage);
-    const id = ancienne?.id ?? window.sessionStorage.getItem(OUVERTE);
+    const id = ancienne?.id ?? idDansLAdresse(window.location.hash);
     return {
       simulations,
+      choisies: rangement.versionsChoisies(window.localStorage),
       vue: id && simulations.some((simulation) => simulation.id === id) ? { page: "simulation", id } : { page: "accueil" },
       ancienne: ancienne?.id ?? null,
     };
   } catch {
     // Stockage interdit : l'outil reste utilisable, sans rien garder.
-    return { simulations: [], vue: { page: "accueil" }, ancienne: null };
+    return { simulations: [], choisies: [], vue: { page: "accueil" }, ancienne: null };
   }
 }
