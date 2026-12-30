@@ -9,7 +9,7 @@ import { conserverImagesDuDepot, imageConservee, oublierImages, type MagasinImag
 import { lignesImpotForfaitaire, promptVerification, type LignePrompt } from "@/repartition/promptVerification";
 import { repartir, type PartageBonus } from "@/repartition/repartir";
 import { resultatChange } from "@/parcours/lien";
-import { nomPropose, type ResultatSauve, type Simulation } from "@/parcours/simulations";
+import { anneeAttendue, type ResultatSauve, type Simulation } from "@/parcours/simulations";
 import { etapeParId } from "@/parcours/catalogue";
 import { comparaisonsDe, lignesNonTransmises } from "@/parcours/simulateurOfficiel";
 import {
@@ -37,6 +37,7 @@ import {
   type Champ,
   type Origine,
   type Paire,
+  type Refus,
   type Saisie,
   type ValeurLue,
 } from "@/parcours/saisie";
@@ -52,6 +53,7 @@ import {
   Introduction,
   Revenus,
   type Contexte,
+  type VersAnnee,
 } from "./etapes";
 import { EncartDon } from "./encartDon";
 import { Repartition, Verification } from "./resultat";
@@ -70,6 +72,7 @@ export default function Ecran({
   images,
   encoreGardee,
   supprimer,
+  versAnnee,
   navigation,
   cadre,
 }: {
@@ -80,14 +83,14 @@ export default function Ecran({
   /** Faux si la simulation a été supprimée pendant la lecture d'un document. */
   encoreGardee: () => boolean;
   supprimer: () => void;
+  versAnnee: (annee: number) => VersAnnee | null;
   navigation: ReactNode;
   cadre: ReactNode;
 }) {
   const [saisie, setSaisie] = useState<Saisie>(simulation.saisie);
   const [etape, setEtape] = useState<Etape>(simulation.etape);
   const [validees, setValidees] = useState<Set<Etape>>(() => new Set(simulation.validees));
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [remarque, setRemarque] = useState<string | null>(null);
+  const [refus, setRefus] = useState<Refus | null>(null);
   /** Sur téléphone, le menu des étapes est replié pour que la question apparaisse d'abord. */
   const [menuOuvert, setMenuOuvert] = useState(false);
   const affiche = useRef(true);
@@ -118,6 +121,8 @@ export default function Ecran({
   const resultat = useMemo(() => repartir(situationDe(saisie)), [saisie]);
   const anomalies = useMemo(() => anomaliesDe(saisie, resultat), [saisie, resultat]);
 
+  const attendue = anneeAttendue({ saisie, validees: [...validees], nom: simulation.nom });
+
   const lue = (libelle: string) => saisie.lues.find((valeur) => valeur.libelle === libelle);
   const nomDocument = (source: ValeurLue) => nomDocumentDe(saisie, source);
   const contexteSource: ContexteSource = {
@@ -126,8 +131,7 @@ export default function Ecran({
   };
 
   function aller(cible: Etape) {
-    setErreur(null);
-    setRemarque(null);
+    setRefus(null);
     setEtape(cible);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -157,12 +161,12 @@ export default function Ecran({
       if (!affiche.current) {
         // Le couple a quitté cette simulation pendant la lecture : rien n'est ajouté, pas même les images.
         // Le message l'attend s'il visitait seulement une autre page du site.
-        setErreur("La lecture de ce document s'est arrêtée quand vous avez changé de page. Ajoutez-le de nouveau.");
+        setRefus({ erreur: "La lecture de ce document s'est arrêtée quand vous avez changé de page. Ajoutez-le de nouveau." });
         return;
       }
-      const depot = deposer(saisie, lu, fichier.name);
+      const depot = deposer({ ...saisie, anneeChoisie: attendue !== null }, lu, fichier.name);
       if ("erreur" in depot) {
-        setErreur(depot.erreur);
+        setRefus(depot);
         return;
       }
       const document = depot.saisie[origine];
@@ -170,19 +174,14 @@ export default function Ecran({
         avant: avancementDe(saisie, validees).affiche,
         apres: avancementDe(depot.saisie, validees).affiche,
       };
-      setErreur(null);
-      setRemarque(
-        nomPropose(saisie) !== null && depot.saisie.annee !== saisie.annee
-          ? `Votre avis porte sur les revenus ${depot.saisie.annee}, et non ${saisie.annee}. La simulation est donc rangée en ${depot.saisie.annee}.`
-          : null,
-      );
+      setRefus(null);
       setSaisie({ ...depot.saisie, [origine]: document && { ...document, avancement } });
       await conserverImagesDuDepot(depot, origine, octets, images, imageDeZone);
       if (!encoreGardee()) {
         await oublierImages(images);
       }
     } catch {
-      setErreur("Ce fichier n'a pas pu être lu. Vérifiez qu'il s'agit bien d'un PDF téléchargé depuis impots.gouv.fr.");
+      setRefus({ erreur: "Ce fichier n'a pas pu être lu. Vérifiez qu'il s'agit bien d'un PDF téléchargé depuis impots.gouv.fr." });
     }
   }
 
@@ -223,7 +222,9 @@ export default function Ecran({
             contexte={contexte}
             deposerAvis={(fichier) => void ajouter("avis", deposerAvis, fichier)}
             deposerDeclaration={(fichier) => void ajouter("declaration", deposerDeclaration, fichier)}
-            erreur={erreur}
+            attendue={attendue}
+            refus={refus}
+            versAnnee={versAnnee}
           />
         );
       case "declarants":
@@ -320,7 +321,6 @@ export default function Ecran({
         {etape === "repartition" && explication && simulation.resultatSauve ? (
           <ResultatDuLien sauve={simulation.resultatSauve} actuel={resultat.reequilibrage} prenoms={prenoms} />
         ) : null}
-        {remarque ? <Encadre ton="attention">{remarque}</Encadre> : null}
         {renduEtape()}
         {ETAPES_DU_RESULTAT.includes(etape) && ouverte !== null ? (
           <Carte>

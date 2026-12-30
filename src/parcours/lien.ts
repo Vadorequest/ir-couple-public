@@ -223,6 +223,8 @@ function sansIdentite(saisie: Saisie): Saisie {
  */
 export function empreinteDe(saisie: Saisie): string {
   const reponses = Object.entries(sansIdentite(saisie))
+    // Choisie ou lue, l'année est la même réponse.
+    .filter(([champ]) => champ !== "anneeChoisie")
     .filter(([champ, valeur]) => stable(valeur) !== stable(SAISIE_VIDE[champ as keyof Saisie]))
     .sort(([a], [b]) => a.localeCompare(b));
   return condenser(stable(reponses));
@@ -358,6 +360,7 @@ const CONTROLES: Record<keyof Saisie, Controle> = {
   prenoms: paire(texte),
   noms: paire(parmi("")),
   annee: parmi(...ANNEES_GEREES),
+  anneeChoisie: booleen,
   parts: nombre,
   enfants: (valeur) => cible(valeur) || paire(nombre)(valeur),
   charges: ouNul(paire(objet({ exclusifs: nombre, alternes: nombre }))),

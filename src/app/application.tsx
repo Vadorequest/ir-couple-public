@@ -11,13 +11,14 @@ import {
 import { bilanDe } from "@/parcours/bilan";
 import { empreinteDe, estUnLien, fragmentDansLeTexte, lireLien, SANS_PARTAGE, type LienLu, type PartageLu } from "@/parcours/lien";
 import { importerPartage, type Import } from "@/parcours/partage";
-import { SAISIE_VIDE } from "@/parcours/saisie";
+import { ANNEES_GEREES, SAISIE_VIDE } from "@/parcours/saisie";
 import * as rangement from "@/parcours/simulations";
 import type { ACreer, Simulation } from "@/parcours/simulations";
 import { ecrireAdresse, garderEtatDeNext, idDansLAdresse, retirerLienDeLAdresse } from "./adresse";
 import { CadreLien } from "./cadreLien";
 import { Accueil, NouvelleAnnee, type ACommencer, type GestesSimulation, type Mode } from "./accueil";
 import Ecran, { type EtatGarde } from "./ecran";
+import type { VersAnnee } from "./etapes";
 import { NavigationAnnees } from "./navigationAnnees";
 import { BilanImport } from "./partager";
 import { Encadre } from "./ui";
@@ -176,7 +177,10 @@ export default function Application() {
       }
       // Le nom suit les prénoms et l'année au changement d'étape, pas à chaque lettre.
       remplacer(
-        issue === "gardee" && (etat.etape !== actuelle.etape || etat.saisie.avis !== actuelle.saisie.avis)
+        issue === "gardee" &&
+          (etat.etape !== actuelle.etape ||
+            etat.saisie.avis !== actuelle.saisie.avis ||
+            etat.saisie.annee !== actuelle.saisie.annee)
           ? rangement.ajusterNom(window.localStorage, modifiee)
           : modifiee,
       );
@@ -317,7 +321,7 @@ export default function Application() {
 
   function commencer(mode: Mode, debut?: ACommencer) {
     ajouter({
-      saisie: { ...SAISIE_VIDE, mode, ...debut },
+      saisie: { ...SAISIE_VIDE, mode, ...debut, anneeChoisie: debut !== undefined },
       etape: mode === "documents" ? "documents" : "declarants",
       validees: ["introduction"],
     });
@@ -359,6 +363,21 @@ export default function Application() {
     },
   };
 
+  /** Mène à la simulation du même couple pour cette année, ou à sa création ; null si ce n'est pas possible. */
+  function versAnnee({ id: quittee, saisie }: Simulation, annee: number): VersAnnee | null {
+    const versions = rangement.versionsDuCouple(simulations, saisie, annee);
+    if (!versions || !ANNEES_GEREES.some((geree) => geree === annee)) {
+      return null;
+    }
+    const [version] = versions;
+    return version
+      ? { existe: true, aller: () => gestes.ouvrir(version) }
+      : {
+          existe: false,
+          aller: () => montrer({ page: "nouvelle", debut: { prenoms: saisie.prenoms, annee }, retour: quittee }),
+        };
+  }
+
   const alerte = message ? <Encadre ton="attention">{message}</Encadre> : null;
 
   if (ouverte) {
@@ -370,6 +389,7 @@ export default function Application() {
         images={images}
         encoreGardee={() => courantes.current.some((simulation) => simulation.id === ouverte.id)}
         supprimer={() => gestes.supprimer(ouverte)}
+        versAnnee={(annee) => versAnnee(ouverte, annee)}
         cadre={<CadreLien simulation={ouverte} sauvee={() => marquerSauvee(ouverte.id)} />}
         navigation={
           <>

@@ -89,7 +89,15 @@ export function nomPropose(saisie: Pick<Saisie, "prenoms" | "annee">): string | 
 export function estIdentifiee(simulation: Pick<Simulation, "saisie" | "validees" | "nom">): boolean {
   const { saisie, validees, nom } = simulation;
   const propose = nomPropose(saisie);
-  return propose !== null && (saisie.lus.annee !== undefined || validees.includes("foyer") || racine(nom) === propose);
+  const anneeConnue =
+    saisie.anneeChoisie || saisie.lus.annee !== undefined || validees.includes("foyer") || racine(nom) === propose;
+  return propose !== null && anneeConnue;
+}
+
+/** L'année que doit porter l'avis ; null quand le couple n'en a pas choisi, et que l'avis la donnera. */
+export function anneeAttendue(simulation: Pick<Simulation, "saisie" | "validees" | "nom">): number | null {
+  // Une simulation créée avant `anneeChoisie` porte déjà son année dans son nom.
+  return simulation.saisie.anneeChoisie || estIdentifiee(simulation) ? simulation.saisie.annee : null;
 }
 
 /* Rangement */
@@ -125,13 +133,23 @@ function ecrire(stockage: Stockage, simulation: Simulation): boolean {
 export type ACreer = Pick<Simulation, "saisie" | "etape" | "validees"> &
   Partial<Pick<Simulation, "nom" | "nomChoisi" | "modifieeLe" | "empreinteSauvee" | "resultatSauve">>;
 
+/** Une copie ou un lien garde son nom, sauf s'il annonce d'autres prénoms ou une autre année que ses réponses. */
+function nomDeDepart({ nom, nomChoisi, saisie, validees }: ACreer): string | null {
+  const propose = nomPropose(saisie);
+  if (nom === undefined) {
+    return propose;
+  }
+  const perime = !nomChoisi && estIdentifiee({ saisie, validees, nom }) && racine(nom) !== propose;
+  return perime ? propose : nom;
+}
+
 /** Range une nouvelle simulation sous un nom libre. `gardee` est faux si le navigateur refuse l'écriture. */
 export function creer(stockage: Stockage, contenu: ACreer): { simulation: Simulation; gardee: boolean } {
   const simulation: Simulation = {
     ...contenu,
     version: VERSION,
     id: nouvelId(),
-    nom: nomLibre(contenu.nom ?? nomPropose(contenu.saisie) ?? SANS_NOM, nomsPris(stockage)),
+    nom: nomLibre(nomDeDepart(contenu) ?? SANS_NOM, nomsPris(stockage)),
     nomChoisi: contenu.nomChoisi ?? false,
     modifieeLe: contenu.modifieeLe ?? new Date().toISOString(),
   };
@@ -278,6 +296,13 @@ export function dossiersDe(simulations: readonly Simulation[]): Dossier[] {
 /** Les versions d'une année, la dernière modifiée d'abord. */
 export function versionsDe(dossier: Dossier, annee: number): Simulation[] {
   return dossier.simulations.filter((simulation) => simulation.saisie.annee === annee);
+}
+
+/** Les versions d'une année pour le couple de cette simulation ; null tant que ses prénoms ne sont pas connus. */
+export function versionsDuCouple(simulations: readonly Simulation[], saisie: Saisie, annee: number): Simulation[] | null {
+  const cle = cleDossier(saisie);
+  const dossier = cle === "" ? undefined : dossiersDe(simulations).find((candidat) => candidat.cle === cle);
+  return dossier ? versionsDe(dossier, annee) : null;
 }
 
 /** Le choix porte sur une version et son année : changer l'année d'une simulation ne la fait pas compter dans l'autre. */

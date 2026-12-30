@@ -35,6 +35,7 @@ import {
   phraseDeclarationDejaDeposee,
   type DocumentDepose,
   type Paire,
+  type Refus,
   type Saisie,
   type ValeurLue,
 } from "@/parcours/saisie";
@@ -68,6 +69,9 @@ export type Contexte = {
   continuer: () => void;
   blocage: string | null;
 };
+
+/** Le chemin vers la simulation du même couple pour une autre année, déjà commencée ou à créer. */
+export type VersAnnee = { existe: boolean; aller: () => void };
 
 const IMPOTS_GOUV = "https://www.impots.gouv.fr/accueil";
 
@@ -262,14 +266,20 @@ export function Documents({
   contexte,
   deposerAvis,
   deposerDeclaration,
-  erreur,
+  attendue,
+  refus,
+  versAnnee,
 }: {
   contexte: Contexte;
   deposerAvis: (fichier: File) => void;
   deposerDeclaration: (fichier: File) => void;
-  erreur: string | null;
+  /** Année que doit porter l'avis, quand le couple l'a choisie. */
+  attendue: number | null;
+  refus: Refus | null;
+  versAnnee: (annee: number) => VersAnnee | null;
 }) {
   const { saisie } = contexte;
+  const autre = refus?.anneeRefusee === undefined ? null : versAnnee(refus.anneeRefusee);
   const apports = apportsDeclaration(saisie);
   const montrerDeclaration = saisie.avis !== null && (apports.length > 0 || saisie.declaration !== null);
   return (
@@ -279,6 +289,12 @@ export function Documents({
         personne d&apos;autre.
       </Encadre>
       <Titre>Vos documents fiscaux</Titre>
+      {attendue !== null && !saisie.avis ? (
+        <Texte>
+          Cette simulation porte sur les revenus {attendue}. Choisissez l&apos;avis des revenus {attendue} : il a en
+          général été établi en {attendue + 1}.
+        </Texte>
+      ) : null}
       <Fiche
         fait={saisie.avis !== null}
         titre="Avis de situation déclarative ou avis d'impôt"
@@ -352,7 +368,16 @@ export function Documents({
           prisEnCompte={saisie.declaration ? phraseDeclarationDejaDeposee() : undefined}
         />
       ) : null}
-      {erreur ? <Encadre ton="attention">{erreur}</Encadre> : null}
+      {refus ? (
+        <Encadre ton="attention">
+          <p>{refus.erreur}</p>
+          {autre ? (
+            <button type="button" onClick={autre.aller} className="self-start font-medium underline underline-offset-2">
+              {autre.existe ? "Ouvrir" : "Créer"} la simulation des revenus {refus.anneeRefusee}
+            </button>
+          ) : null}
+        </Encadre>
+      ) : null}
       <Barre
         retour={contexte.retour}
         continuer={contexte.continuer}
@@ -510,7 +535,7 @@ export function Foyer({ contexte }: { contexte: Contexte }) {
           <select
             className="max-w-xs rounded-lg border border-stone-300 bg-white px-3 py-2"
             value={saisie.annee}
-            onChange={(event) => maj({ annee: Number(event.target.value) })}
+            onChange={(event) => maj({ annee: Number(event.target.value), anneeChoisie: true })}
           >
             {ANNEES_GEREES.map((annee) => (
               <option key={annee} value={annee}>

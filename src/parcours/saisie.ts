@@ -68,6 +68,11 @@ export function phraseAnneeAvisInconnue(): string {
   return "Votre avis n'indique pas l'année des revenus. Pour repartir d'un avis qui l'indique, commencez une nouvelle simulation depuis l'accueil.";
 }
 
+/** L'année de l'avis suit celle des revenus : le message donne les deux, car elles se confondent facilement. */
+export function phraseAnneeAvisRefusee(attendue: number, lue: number): string {
+  return `Cet avis porte sur les revenus ${lue}, alors que cette simulation porte sur les revenus ${attendue}. Il n'a pas été ajouté, et vos réponses n'ont pas changé. Choisissez l'avis des revenus ${attendue} : il a en général été établi en ${attendue + 1}.`;
+}
+
 export type PosteSocial = {
   id: string;
   libelle: string;
@@ -147,6 +152,8 @@ export type Saisie = {
   prenoms: Paire<string>;
   noms: Paire<string>;
   annee: number;
+  /** Vrai quand le couple a choisi cette année lui-même : un avis d'une autre année est refusé. */
+  anneeChoisie: boolean;
   /** Nombre de parts du foyer ; 0 tant que le document ne l'a pas donné. */
   parts: number;
   enfants: Cible | Paire<number>;
@@ -226,6 +233,7 @@ export const SAISIE_VIDE: Saisie = {
   prenoms: ["", ""],
   noms: ["", ""],
   annee: ANNEES_GEREES[ANNEES_GEREES.length - 1],
+  anneeChoisie: false,
   parts: 2,
   enfants: "moitie",
   charges: null,
@@ -365,7 +373,9 @@ function sociauxDeclares(saisie: Saisie, declaration: AvisLu): Partial<Saisie> {
   };
 }
 
-export type Depot = { saisie: Saisie } | { erreur: string };
+/** `anneeRefusee` : l'année du document, quand c'est elle qui l'a fait refuser. */
+export type Refus = { erreur: string; anneeRefusee?: number };
+export type Depot = { saisie: Saisie } | Refus;
 
 /**
  * Pré-remplit la saisie à partir de l'avis de situation déclarative ou de l'avis d'impôt.
@@ -399,6 +409,9 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
   const annee = lire("annee", "Année fiscale");
   if (annee === undefined) {
     return { erreur: phraseAnneeAvisAbsente() };
+  }
+  if (saisie.anneeChoisie && annee !== saisie.annee) {
+    return { erreur: phraseAnneeAvisRefusee(saisie.annee, annee), anneeRefusee: annee };
   }
   const parts = lire("parts", "Nombre de parts");
   const impotFoyer = lire("impotFoyer", "Impôt du foyer");
@@ -438,7 +451,7 @@ export function deposerAvis(saisie: Saisie, avis: AvisLu, nom: string): Depot {
         ? [prenomConnu(ordre[0], saisie.prenoms), prenomConnu(ordre[1], saisie.prenoms)]
         : ["", ""],
       noms: avecPrenoms ? [nomDeFamille(ordre[0]), nomDeFamille(ordre[1])] : ["", ""],
-      annee: annee ?? saisie.annee,
+      annee,
       parts: parts ?? 0,
       enfants: "moitie",
       charges: null,
