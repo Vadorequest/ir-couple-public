@@ -30,21 +30,12 @@ export default function Alternatives() {
     <Page
       large
       titre="Quel outil choisir pour répartir votre impôt ?"
-      chapeau="Plusieurs outils aident un couple à répartir son impôt. En voici trois, comparés avec IR Couple. La liste n'est pas exhaustive."
+      chapeau="Voici une liste non exhaustive d'autres outils dont le but est similaire à IR Couple."
     >
       <section className="flex flex-col gap-3">
         <h2 id="tableau" className="text-xl font-semibold tracking-tight text-stone-900">
-          Point par point
+          Tableau comparatif
         </h2>
-        <p className="text-sm leading-6 text-stone-700">
-          Un bon point (✓) vaut 1, un point rempli en partie (~) vaut 0,25, un mauvais point (✕) ou un point inconnu (?)
-          vaut 0. Tous les critères pèsent autant : regardez surtout ceux qui vous concernent. Relevé du{" "}
-          {DATE_DES_RELEVES}.
-        </p>
-        <p className="text-sm leading-6 text-stone-700">
-          Je suis l&apos;auteur d&apos;IR Couple : ne me croyez pas sur parole. Sous chaque réponse connue, un lien vous dit
-          comment la vérifier.
-        </p>
         <p className="text-sm text-stone-600 lg:hidden">Faites glisser le tableau pour voir les autres outils.</p>
         <div
           role="region"
@@ -113,8 +104,6 @@ export default function Alternatives() {
           </table>
         </div>
       </section>
-
-      <Bouton href={SIMULATEUR}>Ouvrir le simulateur</Bouton>
     </Page>
   );
 }
