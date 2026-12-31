@@ -82,11 +82,11 @@ const casePartagee = { deuxPots: oui(DP_ESSAI, PAR_PERSONNE), chacunSaPart: oui(
 
 /** Sous le score : à qui l'outil convient, ou ce qui le rend moins intéressant. Chaque point est prouvé dans le tableau. */
 export const RESUMES: Record<Outil, string> = {
-  ici: "C'est l'outil le plus pédagogique. Vous comprenez tout : qui doit combien à qui, pourquoi, et comment le vérifier.",
-  impotsEnCouple: "Le montant à verser à l'autre est dans l'offre payante, alors que les trois autres outils le donnent gratuitement.",
-  deuxPots: "Il couvre beaucoup de situations. Mais vous corrigez vous-même des cases fiscales, et votre déclaration est envoyée au serveur du site.",
+  ici: "Outil axé sur la pédagogie. Permet de comprendre facilement et dans le détail qui doit combien à qui, pourquoi, et comment le vérifier.",
+  impotsEnCouple: "Outil peu pertinent comparé aux alternatives. Le montant à rééquilibrer est uniquement accessible à l'offre payante.",
+  deuxPots: "Nécessite que vous corrigiez vous-même certaines cases fiscales, et vos informations personnelles sont envoyées au serveur du site.",
   chacunSaPart:
-    "Il couvre beaucoup de situations. Mais il ne calcule rien sans le simulateur officiel, et il ne vous aide pas à vérifier votre résultat dans ce simulateur.",
+    "Semble couvrir beaucoup de situations fiscales. Mais requiert impérativement de transmettre vos informations personnelles au simulateur officiel de l'État.",
 };
 
 export const GROUPES: Groupe[] = [
@@ -97,7 +97,7 @@ export const GROUPES: Groupe[] = [
         titre: "Comprendre comment rééquilibrer au sein du couple",
         pourquoi: "C'est la question de départ : qui doit combien à qui ?",
         avis: {
-          ici: oui(RESULTAT, "L'outil dit qui devrait verser combien à l'autre, et montre le calcul."),
+          ici: oui(RESULTAT, "L'outil dit qui devrait verser combien à l'autre, et explique le calcul."),
           impotsEnCouple: partiel("Payant", IEC_TARIFS, "La part de chacun est gratuite. Le montant à verser à l'autre est dans l'offre payante."),
           deuxPots: oui(DP_ESSAI, "L'outil donne le montant à verser à l'autre."),
           chacunSaPart: oui(CSP_ESSAI, "L'outil donne le montant à verser à l'autre."),
@@ -109,10 +109,10 @@ export const GROUPES: Groupe[] = [
         avis: {
           ici: oui(
             verifiable("Lisez la règle qui interdit à la page de contacter un autre site", `${CODE_PUBLIC}/blob/main/next.config.ts`),
-            "Vos documents ne sont jamais envoyés. Vos données ne le sont jamais sans votre accord : c'est vous qui décidez de partager un lien, d'ouvrir le simulateur officiel ou de faire relire le calcul par une IA.",
+            "Vos documents et vos données personnelles ne sont jamais transmis à des tiers sans votre accord explicite et éclairé.",
           ),
           impotsEnCouple: {
-            ton: "bon",
+            ton: "partiel",
             titre: "Oui, selon le site",
             detail: "Le site annonce que vos documents et vos données restent dans votre navigateur.",
             preuve: { niveau: "inverifiable", guide: "Lisez ce que le site annonce", source: `${IEC}cgu` },
@@ -155,7 +155,7 @@ export const GROUPES: Groupe[] = [
         pourquoi: "Pour savoir où vous en êtes au total, et pas seulement cette année.",
         avis: {
           ici: oui(LISTE, "Vos années terminées sont additionnées, et vous comparez les trois méthodes sur l'ensemble."),
-          impotsEnCouple: enPartie(IEC_TARIFS, "Un pack payant permet d'analyser deux avis, pour les revenus 2024 et 2025."),
+          impotsEnCouple: enPartie(IEC_TARIFS, "Un pack payant permet d'analyser deux avis, pour les revenus 2024 et 2025 uniquement."),
           deuxPots: non(DP_ESSAI),
           chacunSaPart: enPartie(CSP_PRESENTATION, "Vous comparez deux simulations enregistrées, sans total."),
         },
