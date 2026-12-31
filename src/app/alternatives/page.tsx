@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DATE_DES_RELEVES, GROUPES, NOMS, OUTILS, score, type Avis, type Critere, type Outil, type Preuve } from "@/site/comparaison";
+import { DATE_DES_RELEVES, GROUPES, NOMS, OUTILS, RESUMES, score, type Avis, type Critere, type Outil, type Preuve } from "@/site/comparaison";
 import { SIMULATEUR } from "@/site/adresses";
 import { Bouton, Lien, Page } from "../pages";
 
@@ -20,6 +20,9 @@ const PREUVES = {
   inverifiable: { libelle: "Invérifiable (code fermé)", classe: "border-dashed border-stone-500 text-stone-700" },
 } as const;
 
+/** Garde un guillemet ou un « : » sur la même ligne que le mot qu'il accompagne : les colonnes sont étroites. */
+const insecable = (texte: string) => texte.replace(/« /g, "«\u00a0").replace(/ ([»:?%€])/g, "\u00a0$1");
+
 const TOUS = GROUPES.flatMap(({ criteres }) => criteres);
 
 export default function Alternatives() {
@@ -37,6 +40,10 @@ export default function Alternatives() {
           Un bon point (✓) vaut 1, un point rempli en partie (~) vaut 0,25, un mauvais point (✕) ou un point inconnu (?)
           vaut 0. Tous les critères pèsent autant : regardez surtout ceux qui vous concernent. Relevé du{" "}
           {DATE_DES_RELEVES}.
+        </p>
+        <p className="text-sm leading-6 text-stone-700">
+          Je suis l&apos;auteur d&apos;IR Couple : ne me croyez pas sur parole. Sous chaque réponse connue, un lien vous dit
+          comment la vérifier.
         </p>
         <p className="text-sm text-stone-600 lg:hidden">Faites glisser le tableau pour voir les autres outils.</p>
         <div
@@ -67,6 +74,16 @@ export default function Alternatives() {
                   </td>
                 ))}
               </tr>
+              <tr className="border-b border-stone-200">
+                <th scope="row" className="sticky left-0 z-10 bg-white p-4 align-top font-medium text-stone-900">
+                  En bref
+                </th>
+                {OUTILS.map((outil) => (
+                  <td key={outil} className="p-4 align-top font-normal text-stone-800">
+                    {insecable(RESUMES[outil])}
+                  </td>
+                ))}
+              </tr>
             </thead>
             {GROUPES.map(({ titre: groupe, criteres }) => (
               <tbody key={groupe}>
@@ -84,7 +101,7 @@ export default function Alternatives() {
                   <tr key={titre} className="border-b border-stone-200">
                     <th scope="row" className="sticky left-0 z-10 bg-white p-4 align-top font-normal">
                       <span className="font-medium text-stone-900">{titre}</span>
-                      {pourquoi ? <span className="mt-1 block text-xs leading-5 text-stone-500">{pourquoi}</span> : null}
+                      {pourquoi ? <span className="mt-1 block text-xs leading-5 text-stone-500">{insecable(pourquoi)}</span> : null}
                     </th>
                     {OUTILS.map((outil) => (
                       <Cellule key={outil} avis={avis[outil]} />
@@ -130,35 +147,29 @@ function Cellule({ avis }: { avis: Avis }) {
         <span aria-hidden="true" className="font-semibold">
           {symbole}
         </span>
-        <div className="flex flex-col items-start gap-1.5">
-          {avis.ton === "inconnu" ? (
-            <span>{libelle}</span>
-          ) : (
-            <>
-              <span>
-                <span className="sr-only">{libelle} : </span>
-                {avis.texte}
-              </span>
-              <Etiquette {...avis.preuve} />
-            </>
-          )}
-        </div>
+        {avis.ton === "inconnu" ? (
+          <span className="font-semibold">{libelle}</span>
+        ) : (
+          <div className="flex flex-col items-start gap-1.5">
+            <span className="font-semibold">
+              <span className="sr-only">{libelle} : </span>
+              {avis.titre}
+            </span>
+            {avis.detail ? <span>{insecable(avis.detail)}</span> : null}
+            <CommentVerifier {...avis.preuve} />
+          </div>
+        )}
       </div>
     </td>
   );
 }
 
-function Etiquette({ niveau, source }: Preuve) {
+function CommentVerifier({ niveau, guide, source }: Preuve) {
   const { libelle, classe } = PREUVES[niveau];
   return (
-    <a
-      href={source}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`inline-block rounded-full border px-2 text-xs whitespace-nowrap leading-5 font-medium hover:underline ${classe}`}
-    >
-      {libelle}
-      <span className="sr-only">, voir la source</span> <span aria-hidden="true">↗</span>
-    </a>
+    <span className="mt-1 flex flex-col items-start gap-1 text-xs leading-5">
+      <span className={`rounded-full border px-2 font-medium whitespace-nowrap ${classe}`}>{libelle}</span>
+      <Lien href={source}>{insecable(guide)}</Lien>
+    </span>
   );
 }
