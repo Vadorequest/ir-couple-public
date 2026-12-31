@@ -1,5 +1,7 @@
 import { bilanDe } from "./bilan";
 import { compteeDe, enumererAnnees } from "./comparatif";
+import { remettreZones, sourcesDe, type ImagePartagee, type ImagesLues } from "./fichierPartage";
+import { cleZone } from "./imagesZones";
 import { empreinteDe, resultatChange, type ContenuPartage } from "./lien";
 import {
   choisirVersion,
@@ -31,6 +33,10 @@ export type Import = {
   resultatsChanges: number[];
   /** Identifiants des simulations que le navigateur a refusé d'enregistrer. */
   nonGardees: string[];
+  /** Images reçues, avec la simulation à laquelle les rattacher. */
+  images: { id: string; images: ImagePartagee[] }[];
+  /** Vrai si le fichier contenait des images qui n'ont pas pu être lues. */
+  imagesAbimees: boolean;
 };
 
 /** Ajoute les simulations reçues sans jamais modifier les réponses d'une simulation déjà présente. */
@@ -39,6 +45,7 @@ export function importerPartage(
   presentes: readonly Simulation[],
   choisiesAvant: readonly string[],
   { simulations: recues, comptees }: ContenuPartage,
+  { images, abimees }: ImagesLues = { images: [], abimees: false },
 ): Import {
   const cle = cleDossier(recues[0].saisie);
   const avant = presentes.filter(({ saisie }) => cleDossier(saisie) === cle);
@@ -47,9 +54,13 @@ export function importerPartage(
   const ajoutees = new Set<string>();
   const resultatsChanges = new Set<number>();
   const nonGardees: string[] = [];
+  const aRanger: Import["images"] = [];
   const maintenant = new Date().toISOString();
 
-  const ids = recues.map(({ resultat, modifieeLe, ...contenu }) => {
+  const ids = recues.map(({ resultat, modifieeLe, ...contenu }, rang) => {
+    const citees = new Set(sourcesDe(contenu.saisie).map(cleZone));
+    // Une image qu'aucune ligne ne cite ne serait jamais affichée.
+    const imagesRecues = (images[rang] ?? []).filter(({ cle: ligne }) => citees.has(ligne));
     const empreinte = empreinteDe(contenu.saisie);
     const sauvegarde = { empreinteSauvee: empreinte, resultatSauve: resultat };
     const identique = parId.get(idParEmpreinte.get(empreinte) ?? "");
@@ -60,6 +71,7 @@ export function importerPartage(
       simulation = {
         ...identique,
         ...sauvegarde,
+        saisie: remettreZones(identique.saisie, imagesRecues),
         validees: [...identique.validees, ...nouvelles],
         etape: nouvelles.length > 0 ? contenu.etape : identique.etape,
       };
@@ -67,7 +79,8 @@ export function importerPartage(
     } else {
       // La date d'origine garde le même ordre entre les versions. Une horloge en avance ne doit pas l'emporter toujours.
       const date = modifieeLe > maintenant ? maintenant : modifieeLe;
-      const creee = creer(stockage, { ...contenu, ...sauvegarde, modifieeLe: date });
+      const saisie = remettreZones(contenu.saisie, imagesRecues);
+      const creee = creer(stockage, { ...contenu, saisie, ...sauvegarde, modifieeLe: date });
       simulation = creee.simulation;
       ajoutees.add(simulation.id);
       idParEmpreinte.set(empreinte, simulation.id);
@@ -76,6 +89,7 @@ export function importerPartage(
       }
     }
     parId.set(simulation.id, simulation);
+    aRanger.push({ id: simulation.id, images: imagesRecues });
     const bilan = bilanDe(simulation);
     if (resultat && (bilan.etat !== "fini" || resultatChange(resultat, bilan.resultat.reequilibrage))) {
       resultatsChanges.add(simulation.saisie.annee);
@@ -119,11 +133,20 @@ export function importerPartage(
     compteesAutrement,
     resultatsChanges: [...resultatsChanges],
     nonGardees,
+    images: aRanger,
+    imagesAbimees: abimees,
   };
 }
 
 /** Ce que le couple doit savoir après avoir ouvert un partage. */
-export function phrasesImport({ ajoutees, dejaLa, autresVersions, compteesAutrement, resultatsChanges }: Import): string[] {
+export function phrasesImport({
+  ajoutees,
+  dejaLa,
+  autresVersions,
+  compteesAutrement,
+  resultatsChanges,
+  imagesAbimees,
+}: Import): string[] {
   const phrases: string[] = [];
   const noms = (simulations: Simulation[]) => simulations.map(({ nom }) => `« ${nom} »`).join(", ");
   if (ajoutees.length === 0) {
@@ -155,6 +178,11 @@ export function phrasesImport({ ajoutees, dejaLa, autresVersions, compteesAutrem
   if (resultatsChanges.length > 0) {
     phrases.push(
       `Pour les revenus ${enumererAnnees(resultatsChanges)}, le résultat est différent de celui qui a été partagé, car le calcul de l'outil a été corrigé depuis.`,
+    );
+  }
+  if (imagesAbimees) {
+    phrases.push(
+      "Les images des documents n'ont pas pu être reprises, car le fichier est incomplet, ou créé par une version plus récente de l'outil. Les montants, eux, sont bien là.",
     );
   }
   return phrases;

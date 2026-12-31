@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { bilanDe, phraseEnCours } from "@/parcours/bilan";
 import { anneeCompteeDe, prenomsIdentiques, vueEnsembleDe, type AnneeComptee } from "@/parcours/comparatif";
+import type { ImagesPartagees } from "@/parcours/fichierPartage";
 import { dossiersDe, estIdentifiee, versionsDe, type Dossier, type Renommage, type Simulation } from "@/parcours/simulations";
 import { ANNEES_GEREES, type Paire } from "@/parcours/saisie";
 import { METHODES } from "@/repartition/expliquer";
@@ -24,6 +25,8 @@ export type GestesSimulation = {
   /** Compte cette version dans le total de son année. */
   compter: (simulation: Simulation) => void;
   lienCopie: (simulation: Simulation) => void;
+  /** Les images de ces simulations, à écrire dans un fichier de partage. */
+  imagesDe: (simulations: readonly Simulation[]) => Promise<ImagesPartagees>;
   /** Reprend les simulations d'un fichier de partage. */
   ouvrirFichier: (fichier: File) => Promise<void>;
 };
@@ -153,7 +156,7 @@ function DossierAccueil({
   const toutReplie = repliables.every((id) => replies.has(id));
   return (
     <section className="flex flex-col gap-5">
-      <PartagerDossier dossier={dossier} choisies={choisies} lienCopie={gestes.lienCopie}>
+      <PartagerDossier dossier={dossier} choisies={choisies} lienCopie={gestes.lienCopie} imagesDe={gestes.imagesDe}>
         <h2 className="text-2xl font-semibold tracking-tight text-stone-900">{dossier.titre}</h2>
       </PartagerDossier>
       {prenoms && vue ? (

@@ -191,32 +191,38 @@ export function resultatChange(sauve: ResultatSauve, actuel: ResultatSauve): boo
   return sauve.montantEuros !== actuel.montantEuros || (sauve.montantEuros > 0 && sauve.de !== actuel.de);
 }
 
+/** Applique un changement à chaque ligne lue sur un document, partout où la saisie la cite. */
+export function transformerSources(saisie: Saisie, changer: (source: ValeurLue) => ValeurLue): Saisie {
+  const changerLigne = (ligne: PosteSocial): PosteSocial => ({
+    ...ligne,
+    ...(ligne.lu ? { lu: changer(ligne.lu) } : {}),
+    ...(ligne.revenu ? { revenu: { ...ligne.revenu, source: changer(ligne.revenu.source) } } : {}),
+  });
+  return {
+    ...saisie,
+    lues: saisie.lues.map(changer),
+    capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map(changerLigne),
+    postes: saisie.postes.map(changerLigne),
+    lignesOrigine: {
+      capitauxMobiliers: saisie.lignesOrigine.capitauxMobiliers.map(changerLigne),
+      sociaux: saisie.lignesOrigine.sociaux.map(changerLigne),
+    },
+    lus: Object.fromEntries(Object.entries(saisie.lus).map(([champ, source]) => [champ, changer(source)])),
+  };
+}
+
 /** Retire ce qui identifie le couple au-delà des prénoms, et la place des images, qui ne suivent pas le lien. */
 function sansIdentite(saisie: Saisie): Saisie {
-  const sansZone = (valeur: ValeurLue): ValeurLue => ({ ...valeur, zone: null });
-  const ligneSansZone = (ligne: PosteSocial): PosteSocial => ({
-    ...ligne,
-    ...(ligne.lu ? { lu: sansZone(ligne.lu) } : {}),
-    ...(ligne.revenu ? { revenu: { ...ligne.revenu, source: sansZone(ligne.revenu.source) } } : {}),
-  });
   const sansNom = (document: DocumentDepose | null) => document && { ...document, nom: "" };
   // Un champ gardé par une ancienne version de l'outil n'est plus une réponse : le lien serait refusé à l'ouverture.
   const connue = Object.fromEntries(Object.entries(saisie).filter(([champ]) => Object.hasOwn(CONTROLES, champ))) as Saisie;
   return {
-    ...connue,
+    ...transformerSources(connue, (source) => ({ ...source, zone: null })),
     noms: ["", ""],
     personnes: [],
     declarant1: null,
     avis: sansNom(saisie.avis),
     declaration: sansNom(saisie.declaration),
-    lues: saisie.lues.map(sansZone),
-    capitauxMobiliersPostes: saisie.capitauxMobiliersPostes.map(ligneSansZone),
-    postes: saisie.postes.map(ligneSansZone),
-    lignesOrigine: {
-      capitauxMobiliers: saisie.lignesOrigine.capitauxMobiliers.map(ligneSansZone),
-      sociaux: saisie.lignesOrigine.sociaux.map(ligneSansZone),
-    },
-    lus: Object.fromEntries(Object.entries(saisie.lus).map(([champ, valeur]) => [champ, sansZone(valeur)])),
   };
 }
 

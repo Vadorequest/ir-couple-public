@@ -79,8 +79,12 @@ export default function Confidentialite() {
             Ils contiennent vos prénoms, vos réponses (dont une éventuelle invalidité), vos montants, le résultat, le nom des simulations, vos années de naissance si vous les avez
             indiquées, et le nom des organismes qui vous ont versé des revenus de capitaux mobiliers.
           </li>
-          <li>Ils ne contiennent ni votre nom de famille, ni vos documents, ni leurs images, ni le nom de vos fichiers. Mais un texte que vous avez
+          <li>Ils ne contiennent ni votre nom de famille, ni vos documents entiers, ni le nom de vos fichiers. Mais un texte que vous avez
             écrit vous-même, comme le nom d&apos;une simulation, y figure tel quel.</li>
+          <li>
+            Le fichier de partage contient aussi les petites images des lignes où vos montants ont été lus, pour que la personne qui
+            l&apos;ouvre voie d&apos;où vient chaque chiffre. Les liens ne contiennent pas ces images.
+          </li>
           <li>Ils ne sont pas protégés par un mot de passe : toute personne qui les a peut les lire.</li>
           <li>
             Les informations se trouvent dans une partie du lien que le navigateur n&apos;envoie pas au site. En revanche, la messagerie
@@ -112,6 +116,7 @@ export default function Confidentialite() {
         </p>
         <Preuves>
           <Preuve fichier="src/parcours/lien.ts">le contenu des liens</Preuve>
+          <Preuve fichier="src/parcours/fichierPartage.ts">les images du fichier de partage</Preuve>
           <Preuve fichier="src/parcours/simulateurOfficiel.ts">les informations transmises au simulateur officiel</Preuve>
           <Preuve fichier="src/repartition/promptVerification.ts">le texte de vérification</Preuve>
         </Preuves>

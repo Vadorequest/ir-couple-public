@@ -9,6 +9,7 @@ import {
   rattacherImagesAnciennes,
 } from "@/parcours/imagesZones";
 import { bilanDe } from "@/parcours/bilan";
+import { imagesAPartager, imagesDuFichier, rangerImages, type ImagesLues } from "@/parcours/fichierPartage";
 import { empreinteDe, estUnLien, fragmentDansLeTexte, lireLien, SANS_PARTAGE, type LienLu, type PartageLu } from "@/parcours/lien";
 import { importerPartage, type Import } from "@/parcours/partage";
 import { ANNEES_GEREES, SAISIE_VIDE } from "@/parcours/saisie";
@@ -38,10 +39,13 @@ const NON_GARDEE =
   "Votre navigateur n'a pas pu enregistrer vos dernières réponses. Vous pouvez continuer, mais elles seront perdues si vous fermez cette page.";
 
 /** En octets, très au-dessus d'un partage réel : un gros fichier choisi par erreur n'est pas lu. */
-const TAILLE_MAXIMALE_FICHIER = 10_000_000;
+const TAILLE_MAXIMALE_FICHIER = 60_000_000;
 
 const PARTAGE_NON_GARDE =
   "Votre navigateur n'a pas pu enregistrer toutes ces simulations. Vous pouvez les consulter, mais elles seront perdues si vous fermez cette page.";
+
+const IMAGES_NON_GARDEES =
+  "Votre navigateur n'a pas pu enregistrer toutes les images des documents. Vos simulations sont complètes, mais certaines images ne s'afficheront pas.";
 
 const PERDUE =
   "Cette simulation a été renommée ou supprimée dans un autre onglet. Vos dernières réponses n'ont pas été enregistrées.";
@@ -220,7 +224,7 @@ export default function Application() {
   );
 
   const recevoir = useCallback(
-    (lu: LienLu | PartageLu) => {
+    (lu: LienLu | PartageLu, images?: ImagesLues) => {
       if ("erreur" in lu) {
         montrer({ page: "accueil" });
         setMessage(lu.erreur);
@@ -232,6 +236,7 @@ export default function Application() {
           courantes.current,
           rangement.versionsChoisies(window.localStorage),
           lu.partage,
+          images,
         );
         recus.nonGardees.forEach((nonGardee) => nonGardees.current.set(nonGardee, "creation"));
         poser(recus.simulations);
@@ -239,6 +244,21 @@ export default function Application() {
         montrer({ page: "accueil" });
         setRecu(recus);
         setMessage(recus.nonGardees.length > 0 ? PARTAGE_NON_GARDE : null);
+        void Promise.all(
+          recus.images
+            .filter(({ id: recue }) => !recus.nonGardees.includes(recue))
+            .map(async ({ id: recue, images: recues }) => {
+              const gardees = await rangerImages(imagesDe(magasin, recue), recues);
+              if (!courantes.current.some((simulation) => simulation.id === recue)) {
+                await oublierImages(imagesDe(magasin, recue));
+              }
+              return gardees;
+            }),
+        ).then((issues) => {
+          if (issues.includes(false)) {
+            setMessage((actuel) => actuel ?? IMAGES_NON_GARDEES);
+          }
+        });
         return;
       }
       const { resultat, ...contenu } = lu.contenu;
@@ -255,7 +275,7 @@ export default function Application() {
       }
       ajouter({ ...contenu, ...sauvegarde });
     },
-    [ajouter, montrer, poser, remplacer],
+    [ajouter, magasin, montrer, poser, remplacer],
   );
 
   useEffect(() => {
@@ -364,9 +384,11 @@ export default function Application() {
     },
     compter: (simulation) => setChoisies(rangement.choisirVersion(window.localStorage, simulation, courantes.current, choisies)),
     lienCopie: (simulation) => marquerSauvee(simulation.id),
+    imagesDe: (partagees) => imagesAPartager(magasin, partagees),
     ouvrirFichier: async (fichier) => {
-      const fragment = fichier.size > TAILLE_MAXIMALE_FICHIER ? null : fragmentDansLeTexte(await fichier.text());
-      recevoir(fragment === null ? { erreur: SANS_PARTAGE } : await lireLien(fragment));
+      const texte = fichier.size > TAILLE_MAXIMALE_FICHIER ? "" : await fichier.text();
+      const fragment = fragmentDansLeTexte(texte);
+      recevoir(fragment === null ? { erreur: SANS_PARTAGE } : await lireLien(fragment), imagesDuFichier(texte));
     },
   };
 

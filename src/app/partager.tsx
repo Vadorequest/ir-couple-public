@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { bilanDe } from "@/parcours/bilan";
 import { compteeDe, enumererAnnees } from "@/parcours/comparatif";
+import { texteDuFichier, type ImagesPartagees } from "@/parcours/fichierPartage";
 import { fragmentPartage, textePartage } from "@/parcours/lien";
 import { phrasesImport, type Import } from "@/parcours/partage";
 import type { Dossier, Simulation } from "@/parcours/simulations";
@@ -14,11 +15,13 @@ export function PartagerDossier({
   dossier,
   choisies,
   lienCopie,
+  imagesDe,
   children,
 }: {
   dossier: Dossier;
   choisies: readonly string[];
   lienCopie: (simulation: Simulation) => void;
+  imagesDe: (simulations: readonly Simulation[]) => Promise<ImagesPartagees>;
   children: ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -40,7 +43,7 @@ export function PartagerDossier({
           Partager
         </button>
       </div>
-      {ouvert ? <Panneau dossier={dossier} incluses={incluses} choisies={choisies} lienCopie={lienCopie} /> : null}
+      {ouvert ? <Panneau dossier={dossier} incluses={incluses} choisies={choisies} lienCopie={lienCopie} imagesDe={imagesDe} /> : null}
     </>
   );
 }
@@ -50,11 +53,13 @@ function Panneau({
   incluses,
   choisies,
   lienCopie,
+  imagesDe,
 }: {
   dossier: Dossier;
   incluses: Simulation[];
   choisies: readonly string[];
   lienCopie: (simulation: Simulation) => void;
+  imagesDe: (simulations: readonly Simulation[]) => Promise<ImagesPartagees>;
 }) {
   const annees = useMemo(() => [...new Set(incluses.map(({ saisie }) => saisie.annee))], [incluses]);
   const texte = useMemo(
@@ -112,9 +117,9 @@ function Panneau({
           type="button"
           disabled={!fragment}
           className={`${bouton} border border-stone-300 bg-white text-stone-800 hover:border-accent`}
-          onClick={() => {
+          onClick={async () => {
             if (fragment !== null) {
-              telecharger(`${dossier.titre}, simulations.txt`, lienDe(fragment));
+              telecharger(`${dossier.titre}, simulations.txt`, texteDuFichier(lienDe(fragment), await imagesDe(incluses)));
               partage("fichier");
             }
           }}
@@ -140,7 +145,8 @@ function Panneau({
       </div>
       <p>
         Ce lien est long, et certaines messageries coupent les longues adresses. Dans ce cas, envoyez le fichier de partage :
-        il contient la même chose.
+        il contient la même chose, et aussi les images des lignes lues sur vos documents. La personne qui l&apos;ouvre peut voir
+        d&apos;où vient chaque montant. Le lien, lui, ne contient pas ces images.
       </p>
       <AvertissementLien />
     </section>
