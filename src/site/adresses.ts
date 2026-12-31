@@ -14,10 +14,10 @@ export const COOKIES = "/cookies";
 
 export const MENU = [
   { adresse: SIMULATEUR, libelle: "Simulateur" },
+  { adresse: CONFIDENTIALITE, libelle: "Vie privée" },
   { adresse: ALTERNATIVES, libelle: "Alternatives" },
   { adresse: DONS, libelle: "Faire un don" },
   { adresse: A_PROPOS, libelle: "À propos" },
-  { adresse: CONFIDENTIALITE, libelle: "Vie privée" },
 ] as const;
 
 /** Les pages du pied de page. */

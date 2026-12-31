@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CODE_PUBLIC, MENU, NOM_DU_SITE } from "@/site/adresses";
+import { CODE_PUBLIC, DONS, MENU, NOM_DU_SITE } from "@/site/adresses";
+
+const PAGES = MENU.filter((page) => page.adresse !== DONS);
+const DON = MENU.find((page) => page.adresse === DONS)!;
 
 export function Entete() {
   const adresse = usePathname();
@@ -16,24 +19,16 @@ export function Entete() {
           {NOM_DU_SITE}
         </Link>
         <ul className="flex flex-wrap gap-x-5 gap-y-1">
-          {MENU.map((page) => {
-            const courante = adresse === page.adresse;
-            return (
-              <li key={page.adresse}>
-                <Link
-                  href={page.adresse}
-                  aria-current={courante ? "page" : undefined}
-                  className={
-                    courante
-                      ? "font-medium text-stone-900 underline decoration-accent decoration-2 underline-offset-8"
-                      : "text-stone-600 hover:text-accent"
-                  }
-                >
-                  {page.libelle}
-                </Link>
-              </li>
-            );
-          })}
+          {PAGES.map((page) => (
+            <li key={page.adresse}>
+              <LienPage page={page} courante={adresse === page.adresse} />
+            </li>
+          ))}
+        </ul>
+        <ul className="ml-auto flex flex-wrap gap-x-5 gap-y-1">
+          <li>
+            <LienPage page={DON} courante={adresse === DON.adresse} />
+          </li>
           <li>
             <a href={CODE_PUBLIC} target="_blank" rel="noopener noreferrer" className="text-stone-600 hover:text-accent">
               GitHub <span aria-hidden="true">↗</span>
@@ -43,5 +38,21 @@ export function Entete() {
         </ul>
       </nav>
     </header>
+  );
+}
+
+function LienPage({ page, courante }: { page: (typeof MENU)[number]; courante: boolean }) {
+  return (
+    <Link
+      href={page.adresse}
+      aria-current={courante ? "page" : undefined}
+      className={
+        courante
+          ? "font-medium text-stone-900 underline decoration-accent decoration-2 underline-offset-8"
+          : "text-stone-600 hover:text-accent"
+      }
+    >
+      {page.libelle}
+    </Link>
   );
 }
