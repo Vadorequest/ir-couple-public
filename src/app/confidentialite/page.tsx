@@ -65,18 +65,19 @@ export default function Confidentialite() {
 
       <Section titre="Ce que vous pouvez transmettre">
         <p>
-          Vos informations peuvent quitter votre navigateur de trois façons. Chacune demande un geste de votre part. Vous êtes responsable
+          Vous pouvez transmettre vos informations de trois façons. Chacune demande une action manuelle de votre part. Vous êtes responsable
           de l&apos;usage que vous en faites et du choix de la personne ou du service qui les reçoit.
         </p>
-        <SousTitre>Un lien ou un fichier que vous envoyez</SousTitre>
+        <SousTitre>Transmission du lien de partage d&apos;une ou plusieurs simulations</SousTitre>
         <p>
-          Le lien de sauvegarde contient une simulation. Le lien de partage et le fichier de partage contiennent celles de votre
-          couple, sauf celles dont les prénoms ou l&apos;année ne sont pas encore confirmés. Ils servent à retrouver vos simulations sur un
-          autre appareil, ou à les donner à votre conjoint.
+          Le lien de sauvegarde contient une seule simulation. 
+          Le lien de partage contient toutes les simulations de votre
+          couple. Ils servent à retrouver vos simulations sur un
+          autre appareil ou navigateur, ou à les partager à votre conjoint, par exemple.
         </p>
         <Liste>
           <li>
-            Ils contiennent vos prénoms, vos réponses (dont une éventuelle invalidité), vos montants, le résultat, le nom des simulations, vos années de naissance si vous les avez
+            Ils contiennent vos prénoms, vos réponses, les montants, le résultat, le nom des simulations, vos années de naissance si vous les avez
             indiquées, et le nom des organismes qui vous ont versé des revenus de capitaux mobiliers.
           </li>
           <li>Ils ne contiennent ni votre nom de famille, ni vos documents entiers, ni le nom de vos fichiers. Mais un texte que vous avez
@@ -87,22 +88,23 @@ export default function Confidentialite() {
           </li>
           <li>Ils ne sont pas protégés par un mot de passe : toute personne qui les a peut les lire.</li>
           <li>
-            Les informations se trouvent dans une partie du lien que le navigateur n&apos;envoie pas au site. En revanche, la messagerie
-            que vous utilisez reçoit le lien entier. Il peut aussi rester dans votre historique et dans vos favoris, que votre navigateur
-            synchronise peut-être avec vos autres appareils.
+            Les informations du lien sont placées après le « # ». Votre navigateur n&apos;envoie pas cette partie au
+            site. En revanche, le service que vous utilisez pour envoyer le lien, par exemple une messagerie ou un
+            e-mail, peut lire ces informations. Le lien peut aussi rester dans votre historique et dans vos favoris.
+            Si votre navigateur les synchronise, il peut alors apparaître sur vos autres appareils.
           </li>
-          <li>Un lien ou un fichier déjà envoyé ne peut pas être annulé, même si vous supprimez ensuite la simulation.</li>
+          <li>Un lien ou un fichier déjà envoyé ne peut pas être annulé, car les données sont encodées dans le lien lui-même, même si vous supprimez ensuite la simulation d&apos;origine dans votre navigateur.</li>
         </Liste>
         <SousTitre>Le simulateur officiel des impôts</SousTitre>
         <p>
-          Une étape facultative permet de comparer le résultat avec le simulateur officiel. Si vous donnez votre accord et cliquez sur un
-          bouton, les montants nécessaires au calcul, votre situation familiale, vos enfants à charge et, si vous les avez indiquées,
+          Une étape facultative permet de comparer le résultat avec le simulateur officiel. Si vous donnez votre accord et cliquez sur le
+          bouton initiant le transfert de données, alors, les montants nécessaires au calcul, votre situation familiale, vos enfants à charge et, si vous les avez indiquées,
           votre année de naissance et votre invalidité sont transmis au site de la Direction générale des Finances publiques. Vos prénoms, votre nom et vos documents ne le sont pas.
-          Les informations transmises font partie de l&apos;adresse ouverte : elles restent aussi dans l&apos;historique de votre navigateur.
+          Les informations transmises font partie de l&apos;adresse ouverte : elles sont donc également consultables dans l&apos;historique de votre navigateur.
         </p>
-        <SousTitre>Le texte de vérification</SousTitre>
+        <SousTitre>Prompt de vérification via une IA</SousTitre>
         <p>
-          Vous pouvez copier un texte de vérification pour faire relire le calcul par l&apos;assistant d&apos;intelligence artificielle de
+          Vous pouvez copier un texte de vérification (« prompt ») pour faire relire le calcul par l&apos;assistant d&apos;intelligence artificielle de
           votre choix. Il contient vos prénoms, vos montants, vos réponses utiles au calcul, comme vos parts et vos enfants à
           charge et, si vous les avez indiquées, votre année de naissance et votre invalidité.
         </p>
@@ -112,7 +114,7 @@ export default function Confidentialite() {
           impôts.
         </p>
         <p>
-          Le site n&apos;envoie ce texte à personne. Si vous le collez dans un autre service, ce sont les règles de ce service qui s&apos;appliquent.
+          Vous êtes responsable de l&apos;usage que vous faites de cette fonctionnalité.
         </p>
         <Preuves>
           <Preuve fichier="src/parcours/lien.ts">le contenu des liens</Preuve>
@@ -149,7 +151,7 @@ export default function Confidentialite() {
       <Section titre="Comment tout effacer">
         <p>
           Ouvrez le <Lien href={SIMULATEUR}>simulateur</Lien>, puis cliquez sur « Supprimer » à côté d&apos;une simulation, ou sur
-          « Supprimer toutes les simulations » en bas de la page. Les réponses et les images sont effacées de votre navigateur.
+          « Supprimer toutes les simulations » en bas de la page. Les réponses et les images seront alors définitivement effacées de votre navigateur.
         </p>
       </Section>
 
@@ -171,7 +173,7 @@ export default function Confidentialite() {
         </p>
         <p>
           Pour une question sur cette page, utilisez les <Lien href={DISCUSSIONS}>discussions du projet sur GitHub</Lien>. Elles sont
-          publiques : n&apos;y écrivez aucune information personnelle.
+          publiques : n&apos;y communiquez aucune information personnelle.
         </p>
       </Section>
       <MiseAJour date="31 décembre 2026" />

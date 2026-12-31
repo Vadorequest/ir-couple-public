@@ -20,7 +20,7 @@ export default function Cookies() {
         </p>
         <p>
           Ce site utilise un autre moyen : le stockage du navigateur. Comme un cookie, il garde des informations sur votre appareil. Mais
-          le navigateur ne les renvoie pas au site : elles restent chez vous.
+          le navigateur ne les renvoie pas ailleurs : elles restent uniquement dans le navigateur.
         </p>
         <p>
           Ce stockage contient une copie des informations que vous avez renseignées, des montants lus dans vos documents et de petites images
@@ -32,7 +32,7 @@ export default function Cookies() {
         </p>
       </Section>
 
-      <Section titre="Pourquoi il n'y a pas de bandeau">
+      <Section titre="Pourquoi il n'y a pas de bandeau d'acceptation des cookies">
         <p>
           La loi (article 82 de la loi Informatique et Libertés) s&apos;applique aux cookies et aux autres façons d&apos;enregistrer des
           informations sur votre appareil. Elle dispense de demander votre accord quand cet enregistrement est strictement nécessaire à un
@@ -56,7 +56,7 @@ export default function Cookies() {
         </p>
         <p>
           Vous pouvez aussi effacer les données de ce site depuis les réglages de votre navigateur. Dans les deux cas, la suppression est
-          définitive : seul un lien ou un fichier de partage gardé auparavant permet de retrouver une simulation.
+          définitive : seul un lien de partage conservé auparavant permet de restaurer une simulation.
         </p>
       </Section>
       <MiseAJour date="31 décembre 2026" />

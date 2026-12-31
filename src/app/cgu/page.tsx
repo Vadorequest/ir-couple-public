@@ -11,7 +11,7 @@ export default function ConditionsGenerales() {
   return (
     <Page
       titre="Conditions générales d'utilisation"
-      chapeau="En utilisant ce site, vous acceptez les conditions ci-dessous. Si elles ne vous conviennent pas, ne l'utilisez pas."
+      chapeau="L'utilisation de ce site vaut acceptation des présentes conditions générales d'utilisation. Si vous ne les acceptez pas, vous devez vous abstenir de l'utiliser."
     >
       <Section titre="Ce que propose le site">
         <p>
@@ -27,14 +27,12 @@ export default function ConditionsGenerales() {
         </p>
         <p>
           Ils ne sont pas un conseil fiscal, juridique ou financier, et ne remplacent pas l&apos;accompagnement d&apos;un professionnel.
-          En cas de doute, ou si une somme importante est en jeu, demandez-lui son avis.
         </p>
       </Section>
       <Section titre="Votre responsabilité">
         <Liste>
-          <li>Vous vérifiez les informations saisies ou lues dans vos documents, ainsi que les résultats.</li>
-          <li>Votre couple décide de ce qu&apos;il fait de ces résultats, y compris d&apos;un versement entre vous.</li>
-          <li>Vous choisissez à qui vous transmettez un lien, un fichier de partage ou un texte copié depuis le site.</li>
+          <li>Vous êtes seuls responsables de l&apos;usage que vous faites de ces résultats, y compris d&apos;un versement entre vous.</li>
+          <li>Vous êtes seuls responsables du partage d&apos;une simulation par un lien de partage ou tout autre moyen mis à votre disposition par IR Couple.</li>
         </Liste>
       </Section>
       <Section titre="Responsabilité de l'éditeur">
@@ -52,7 +50,7 @@ export default function ConditionsGenerales() {
       </Section>
       <Section titre="Modification et droit applicable">
         <p>
-          Ces conditions peuvent changer. La version affichée sur cette page est celle qui s&apos;applique. Elles sont soumises au droit
+          Ces conditions peuvent changer à tout moment. Elles sont soumises au droit
           français.
         </p>
       </Section>
