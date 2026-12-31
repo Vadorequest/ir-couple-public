@@ -15,6 +15,24 @@ export function Page({ titre, chapeau, large, children }: { titre: string; chape
   );
 }
 
+/** Une partie d'une page de texte : un titre, puis des paragraphes et des listes. */
+export function Section({ titre, children }: { titre: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 text-[15px] leading-7 text-stone-700">
+      <h2 className="text-xl font-semibold tracking-tight text-balance text-stone-900">{titre}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function Liste({ children }: { children: ReactNode }) {
+  return <ul className="flex list-disc flex-col gap-2 pl-5">{children}</ul>;
+}
+
+export function MiseAJour({ date }: { date: string }) {
+  return <p className="text-sm text-stone-600">Dernière mise à jour : {date}</p>;
+}
+
 const BOUTON = {
   plein: "bg-accent text-white hover:bg-accent/90",
   contour: "border border-stone-300 bg-white text-stone-900 hover:border-accent",

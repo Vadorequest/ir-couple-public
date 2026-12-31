@@ -7,13 +7,34 @@ export const SIMULATEUR = "/simulateur";
 export const DONS = "/dons";
 export const ALTERNATIVES = "/alternatives";
 export const A_PROPOS = "/a-propos";
+export const MENTIONS_LEGALES = "/mentions-legales";
+export const CGU = "/cgu";
+export const CONFIDENTIALITE = "/confidentialite";
+export const COOKIES = "/cookies";
 
 export const MENU = [
   { adresse: SIMULATEUR, libelle: "Simulateur" },
   { adresse: ALTERNATIVES, libelle: "Alternatives" },
   { adresse: DONS, libelle: "Faire un don" },
   { adresse: A_PROPOS, libelle: "À propos" },
+  { adresse: CONFIDENTIALITE, libelle: "Vie privée" },
 ] as const;
+
+/** Les pages du pied de page. */
+export const PAGES_LEGALES = [
+  { adresse: MENTIONS_LEGALES, libelle: "Mentions légales" },
+  { adresse: CONFIDENTIALITE, libelle: "Politique de confidentialité" },
+  { adresse: COOKIES, libelle: "Politique des cookies" },
+  { adresse: CGU, libelle: "Conditions générales d'utilisation" },
+] as const;
+
+/** Un fichier du code public, pour qu'un lecteur vérifie ce que le site affirme. */
+export function fichierPublic(chemin: string): string {
+  return `${CODE_PUBLIC}/blob/main/${chemin}`;
+}
+
+/** Seul moyen de contact du site : des discussions publiques. */
+export const DISCUSSIONS = `${CODE_PUBLIC}/discussions`;
 
 /** France, portrait social 2026, dossier 3 : l'homme gagne plus que la femme dans 73 % des couples cohabitants en 2023. */
 export const ECART_DE_REVENUS = "https://www.insee.fr/fr/statistiques/9092587?sommaire=9092603";

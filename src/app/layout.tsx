@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { NOM_DU_SITE, SITE } from "@/site/adresses";
 import { Entete } from "./entete";
+import { PiedDePage } from "./piedDePage";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,10 +31,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#f4f0e8] font-sans text-stone-900"
+        className="flex min-h-screen flex-col bg-[#f4f0e8] font-sans text-stone-900"
       >
         <Entete />
-        {children}
+        <div className="flex-1">{children}</div>
+        <PiedDePage />
       </body>
     </html>
   );
