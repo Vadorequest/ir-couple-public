@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DATE_DES_RELEVES, GROUPES, NOMS, OUTILS, RESUMES, score, type Avis, type Critere, type Outil, type Preuve } from "@/site/comparaison";
+import { DATE_DES_RELEVES, GROUPES, NOMS, outilsOrdonnes, resume, score, type Avis, type Critere, type Outil, type Preuve } from "@/site/comparaison";
 import { SIMULATEUR } from "@/site/adresses";
 import { Bouton, Lien, Page } from "../pages";
 
@@ -24,6 +24,7 @@ const PREUVES = {
 const insecable = (texte: string) => texte.replace(/« /g, "«\u00a0").replace(/ ([»:?%€])/g, "\u00a0$1");
 
 const TOUS = GROUPES.flatMap(({ criteres }) => criteres);
+const OUTILS_AFFICHES = outilsOrdonnes(TOUS);
 
 export default function Alternatives() {
   return (
@@ -49,7 +50,7 @@ export default function Alternatives() {
                 <th scope="col" className="sticky left-0 z-10 w-40 bg-white p-4 font-medium text-stone-500 sm:w-56">
                   Ce qui compte
                 </th>
-                {OUTILS.map((outil) => (
+                {OUTILS_AFFICHES.map((outil) => (
                   <th key={outil} scope="col" className={`p-4 font-semibold ${outil === "ici" ? "bg-accent text-white" : "text-stone-900"}`}>
                     <NomOutil outil={outil} />
                   </th>
@@ -59,7 +60,7 @@ export default function Alternatives() {
                 <th scope="row" className="sticky left-0 z-10 bg-white p-4 align-top font-medium text-stone-900">
                   Score total
                 </th>
-                {OUTILS.map((outil) => (
+                {OUTILS_AFFICHES.map((outil) => (
                   <td key={outil} className="p-4 align-top text-stone-900">
                     <Score outil={outil} criteres={TOUS} total />
                   </td>
@@ -69,9 +70,9 @@ export default function Alternatives() {
                 <th scope="row" className="sticky left-0 z-10 bg-white p-4 align-top font-medium text-stone-900">
                   En bref
                 </th>
-                {OUTILS.map((outil) => (
+                {OUTILS_AFFICHES.map((outil) => (
                   <td key={outil} className="p-4 align-top font-normal text-stone-800">
-                    {insecable(RESUMES[outil])}
+                    {insecable(resume(outil, TOUS))}
                   </td>
                 ))}
               </tr>
@@ -82,7 +83,7 @@ export default function Alternatives() {
                   <th scope="rowgroup" className="sticky left-0 z-10 bg-stone-100 px-4 py-2.5 font-semibold text-stone-900">
                     {groupe}
                   </th>
-                  {OUTILS.map((outil) => (
+                  {OUTILS_AFFICHES.map((outil) => (
                     <td key={outil} className="px-4 py-2.5 text-stone-900">
                       <Score outil={outil} criteres={criteres} />
                     </td>
@@ -94,7 +95,7 @@ export default function Alternatives() {
                       <span className="font-medium text-stone-900">{titre}</span>
                       {pourquoi ? <span className="mt-1 block text-xs leading-5 text-stone-500">{insecable(pourquoi)}</span> : null}
                     </th>
-                    {OUTILS.map((outil) => (
+                    {OUTILS_AFFICHES.map((outil) => (
                       <Cellule key={outil} avis={avis[outil]} />
                     ))}
                   </tr>

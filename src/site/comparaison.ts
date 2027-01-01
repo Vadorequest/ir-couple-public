@@ -82,11 +82,11 @@ const casePartagee = { deuxPots: oui(DP_ESSAI, PAR_PERSONNE), chacunSaPart: oui(
 
 /** Sous le score : à qui l'outil convient, ou ce qui le rend moins intéressant. Chaque point est prouvé dans le tableau. */
 export const RESUMES: Record<Outil, string> = {
-  ici: "🥇 Outil axé sur la pédagogie. Permet de comprendre facilement et dans le détail qui doit combien à qui, pourquoi, et comment le vérifier. Il gère toutefois moins de situations fiscuales que certaines alternatives.",
+  ici: "Outil axé sur la pédagogie. Permet de comprendre facilement et dans le détail qui doit combien à qui, pourquoi, et comment le vérifier. Il gère toutefois moins de situations fiscuales que certaines alternatives.",
   impotsEnCouple: "Outil peu pertinent comparé aux alternatives. Le montant à rééquilibrer est uniquement accessible dans l'offre payante.",
-  deuxPots: "🥉 Nécessite que vous corrigiez vous-même certaines cases fiscales, et vos informations personnelles sont envoyées au serveur du site.",
+  deuxPots: "Nécessite que vous corrigiez vous-même certaines cases fiscales, et vos informations personnelles sont envoyées au serveur du site.",
   chacunSaPart:
-    "🥈 Semble couvrir beaucoup de situations fiscales. Mais requiert impérativement de transmettre vos informations personnelles au simulateur officiel de l'État.",
+    "Semble couvrir beaucoup de situations fiscales. Mais requiert impérativement de transmettre vos informations personnelles au simulateur officiel de l'État.",
 };
 
 export const GROUPES: Groupe[] = [
@@ -499,4 +499,27 @@ export function score(outil: Outil, criteres: Critere[]): { points: number; sur:
     sur: tons.length,
     inconnus: tons.filter((ton) => ton === "inconnu").length,
   };
+}
+
+/** IR Couple reste en premier. Les autres outils suivent le score total, et une égalité garde l'ordre de départ. */
+export function outilsOrdonnes(criteres: Critere[]): Outil[] {
+  const autres = OUTILS.filter((outil) => outil !== "ici");
+  return ["ici", ...autres.toSorted((a, b) => score(b, criteres).points - score(a, criteres).points)];
+}
+
+const MEDAILLES = ["🥇", "🥈", "🥉"] as const;
+
+/** Le rang suit le score total. Une égalité garde l'ordre de départ, IR Couple compris. */
+function outilsParScore(criteres: Critere[]): Outil[] {
+  return [...OUTILS].toSorted((a, b) => {
+    const ecart = score(b, criteres).points - score(a, criteres).points;
+    return ecart !== 0 ? ecart : OUTILS.indexOf(a) - OUTILS.indexOf(b);
+  });
+}
+
+/** Le résumé garde son texte. La médaille suit le rang au score total. */
+export function resume(outil: Outil, criteres: Critere[]): string {
+  const rang = outilsParScore(criteres).indexOf(outil);
+  const medaille = MEDAILLES[rang];
+  return medaille ? `${medaille} ${RESUMES[outil]}` : RESUMES[outil];
 }
